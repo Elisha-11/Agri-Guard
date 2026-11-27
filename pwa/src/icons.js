@@ -9,6 +9,7 @@
 
 import arrowLeft from "./screens/assets/icons/arrow-left.svg";
 import arrowLeft20 from "./screens/assets/icons/arrow-left-20.svg";
+import arrowLeftCode from "./screens/assets/icons/arrow-left-code.svg";
 import arrowLeftHistory from "./screens/assets/icons/arrow-left-history.svg";
 import arrowLeftRejected from "./screens/assets/icons/arrow-left-rejected.svg";
 import arrowLeftSettings from "./screens/assets/icons/arrow-left-settings.svg";
@@ -37,6 +38,7 @@ import severityHigh from "./screens/assets/icons/severity-high.svg";
 import severityModerate from "./screens/assets/icons/severity-moderate.svg";
 import severityNone from "./screens/assets/icons/severity-none.svg";
 import shield from "./screens/assets/icons/shield.svg";
+import signInLogo from "./screens/assets/icons/sign-in-logo.svg";
 import shield28 from "./screens/assets/icons/shield-28.svg";
 import speaker from "./screens/assets/icons/speaker.svg";
 import speakerAdvice from "./screens/assets/icons/speaker-advice.svg";
@@ -50,6 +52,7 @@ import uncertainPhoto from "./screens/assets/uncertain-photo.png";
 export const icons = {
   arrowLeft,
   arrowLeft20,
+  arrowLeftCode,
   arrowLeftHistory,
   arrowLeftRejected,
   arrowLeftSettings,
@@ -79,6 +82,7 @@ export const icons = {
   severityNone,
   shield,
   shield28,
+  signInLogo,
   speaker,
   speakerAdvice,
   voice,

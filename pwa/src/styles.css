@@ -53,6 +53,14 @@
   --ag-sev-amber: #d97706;
   --ag-sev-red: #ef4444;
 
+  /* sign-in and enter-code frames (Figma 94:4, 94:5) */
+  --ag-auth-field-border: #a6b7ab;
+  --ag-auth-prefix-divider: #d7e0da;
+  --ag-auth-placeholder: #737d77;
+  --ag-auth-digit-border: #bccac1;
+  --ag-auth-disabled: #8a938e;
+  --ag-auth-error: #b42318;
+
   /* The Figma file is set in Inter. It is not bundled, so the system UI stack
      stands in for it — metrically close on the Android devices this PWA
      targets, and no font download on a slow link. */
@@ -1467,6 +1475,91 @@ body {
   background: var(--ag-amber-bg);
   border: 1px solid var(--ag-amber-border);
   border-radius: 10px;
+}
+
+/* Spacing, colours and type from the sign-in (94:4) and enter-code (94:5)
+   frames. Margins reproduce the frames' y-offsets on a 360 x 800 screen. */
+.ag-auth--sign-in .ag-auth__sub {
+  margin-top: 50px;
+}
+
+.ag-auth--sign-in .ag-phone {
+  margin-top: 52px;
+  border-color: var(--ag-auth-field-border);
+}
+
+.ag-auth .ag-phone__prefix {
+  font-weight: 600;
+  line-height: 28px;
+  color: var(--ag-green);
+}
+
+.ag-auth .ag-phone__divider {
+  background: var(--ag-auth-prefix-divider);
+}
+
+.ag-auth .ag-phone__input {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.ag-auth .ag-phone__input::placeholder {
+  color: var(--ag-auth-placeholder);
+  opacity: 1;
+}
+
+.ag-auth .ag-auth__sub,
+.ag-auth .ag-auth__meta {
+  line-height: 24px;
+  color: var(--ag-muted-body);
+}
+
+.ag-auth .ag-error {
+  line-height: 24px;
+  color: var(--ag-auth-error);
+}
+
+.ag-auth__submit {
+  margin-top: 16px;
+}
+
+.ag-auth--code {
+  padding-top: 16px;
+}
+
+.ag-auth--code .ag-auth__heading {
+  margin-top: 32px;
+  line-height: 36px;
+}
+
+.ag-auth--code .ag-code {
+  margin-top: 44px;
+}
+
+.ag-auth--code .ag-code__digit {
+  color: var(--ag-green);
+  border-color: var(--ag-auth-digit-border);
+  border-radius: 8px;
+}
+
+.ag-auth--code .ag-code__digit:focus {
+  border: 2px solid var(--ag-green);
+}
+
+.ag-auth--code .ag-auth__resend:disabled {
+  color: var(--ag-auth-disabled);
+}
+
+.ag-auth__cooldown {
+  margin-top: 8px;
+}
+
+.ag-auth--code .ag-error {
+  margin-top: 24px;
+}
+
+.ag-auth__signin {
+  border-radius: 12px;
 }
 
 /* Draft advice label (src/draft-advice.js): not agronomist-reviewed yet. */

@@ -15,7 +15,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { initI18n, t } from "../src/i18n.js";
 import { displayName, severityDisplay, confidencePercent } from "../src/disease.js";
-import { esc, formatCheckDate } from "../src/ui.js";
+import { esc, formatCheckDate, formatPhone } from "../src/ui.js";
 import { THRESHOLDS } from "../src/image-quality.js";
 import { session, addHistoryEntry, state } from "../src/state.js";
 
@@ -105,6 +105,24 @@ describe("markup helpers", () => {
 
   it("formats a check date", () => {
     expect(formatCheckDate(Date.UTC(2026, 10, 8), "en-GB")).toMatch(/2026/);
+  });
+
+  it("formats a phone number the way the designs show it", () => {
+    expect(formatPhone("970000000")).toBe("+260 97 000 0000");
+    expect(formatPhone("12")).toBe("+260 12");
+  });
+});
+
+describe("sign-in phone number", () => {
+  it("accepts a number with or without the leading 0", () => {
+    expect(signIn.localNumber("097 123 4567")).toBe("971234567");
+    expect(signIn.localNumber("971234567")).toBe("971234567");
+  });
+
+  it("rejects numbers of the wrong length", () => {
+    expect(signIn.localNumber("97123456")).toBeNull();
+    expect(signIn.localNumber("0971234567 8")).toBeNull();
+    expect(signIn.localNumber("097123456")).toBeNull();
   });
 });
 
@@ -267,7 +285,7 @@ describe("screens render", () => {
     expect(language.render()).toContain("Nyanja");
     expect(language.render()).toContain("Tonga");
     expect(signIn.render()).toContain("Send code");
-    expect(enterCode.render()).toContain("+260 970000000");
+    expect(enterCode.render()).toContain("+260 97 000 0000");
   });
 });
 

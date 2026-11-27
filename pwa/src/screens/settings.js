@@ -8,7 +8,7 @@
 
 import { icons } from "../icons.js";
 import { t, languageLabel } from "../i18n.js";
-import { esc, backButton, bindBack } from "../ui.js";
+import { esc, backButton, bindBack, formatPhone } from "../ui.js";
 import { go, back } from "../router.js";
 import { apiUrl } from "../native.js";
 import { clearAlerts } from "../alerts.js";
@@ -18,7 +18,7 @@ import { stopSpeaking } from "../speech.js";
 import pkg from "../../package.json";
 
 export function render() {
-  const phone = state.phone ? `+260 ${state.phone}` : t("settings.phoneUnset");
+  const phone = state.phone ? formatPhone(state.phone) : t("settings.phoneUnset");
 
   return `
     <section class="ag-screen ag-settings">

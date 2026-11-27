@@ -86,6 +86,15 @@ export function formatCheckDate(
   }
 }
 
+/**
+ * A stored phone number (9 digits, no leading 0) as the designs show it:
+ * "+260 97 000 0000". Anything that is not 9 digits is shown as-is.
+ */
+export function formatPhone(local) {
+  if (!/^\d{9}$/.test(local)) return `+260 ${local}`;
+  return `+260 ${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5)}`;
+}
+
 /** Wire every `[data-action="back"]` in a screen to the router. */
 export function bindBack(root, handler) {
   root.querySelectorAll('[data-action="back"]').forEach((button) => {

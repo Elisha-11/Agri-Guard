@@ -1,25 +1,23 @@
 /**
  * Screen 9 — Enter Code (Figma node 94:5).
  *
- * NOTE ON FIDELITY: like sign-in.js, this frame's full design context could
- * not be read before the Figma MCP quota ran out. The structure follows the
- * frame (back button, heading, code destination, six 48px digit boxes with
- * an 8px gap, expiry countdown, a disabled "Send again" with its cooldown
- * line, a wrong-code error line and a 64px "Sign in" button) using the
- * established tokens. Copy and colours want a re-check against the frame.
+ * Checked against the frame's design context on 2026-11-27: copy, colours,
+ * the bare green back arrow, the 10-minute expiry and 60-second resend wait
+ * all come from the frame.
  *
  * No SMS gateway exists yet, so the code is generated in the browser and
  * shown on screen behind a clearly marked demo note.
  */
 
 import { t } from "../i18n.js";
-import { esc, backButton, bindBack } from "../ui.js";
+import { icons } from "../icons.js";
+import { esc, backButton, bindBack, formatPhone } from "../ui.js";
 import { go, back } from "../router.js";
 import { state } from "../state.js";
 
 const CODE_LENGTH = 6;
-const EXPIRY_SECONDS = 300;
-const RESEND_COOLDOWN_SECONDS = 30;
+const EXPIRY_SECONDS = 600;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 function generateCode() {
   const buffer = new Uint32Array(1);
@@ -49,11 +47,11 @@ export function render() {
   ).join("");
 
   return `
-    <section class="ag-screen ag-auth">
-      ${backButton()}
+    <section class="ag-screen ag-auth ag-auth--code">
+      ${backButton({ icon: icons.arrowLeftCode, bare: true })}
 
       <h1 class="ag-auth__heading">${esc(t("code.heading"))}</h1>
-      <p class="ag-auth__sub">${esc(t("code.sentTo", { phone: `+260 ${state.phone}` }))}</p>
+      <p class="ag-auth__sub">${esc(t("code.sentTo", { phone: formatPhone(state.phone) }))}</p>
 
       <div class="ag-code">${boxes}</div>
 
@@ -62,7 +60,7 @@ export function render() {
       <button type="button" class="ag-auth__resend" id="ag-resend" disabled>
         ${esc(t("code.resend"))}
       </button>
-      <p class="ag-auth__meta" id="ag-cooldown" style="margin-top: 8px"></p>
+      <p class="ag-auth__meta ag-auth__cooldown" id="ag-cooldown"></p>
 
       <p class="ag-error" id="ag-error" role="alert"></p>
 
@@ -70,7 +68,9 @@ export function render() {
 
       <div style="flex: 1 1 auto"></div>
 
-      <button type="button" class="ag-btn" id="ag-signin">${esc(t("code.signIn"))}</button>
+      <button type="button" class="ag-btn ag-auth__signin" id="ag-signin">${esc(
+        t("code.signIn"),
+      )}</button>
     </section>
   `;
 }
