@@ -35,6 +35,9 @@ On release, Unreleased is renamed to the version and date, and `main` is tagged.
 - WhiteNoise serves the admin's static files in production, compressed and cached with hashed names.
 - `docs/AgriGuard_Work_Plan.pdf`: the Weeks 4–13 work plan (snapshot of 21 Oct 2026), linked from the README
   and the docs index.
+- Sync race tests on PostgreSQL: two requests sending the same diagnosis at once store it once (`duplicate` or
+  `conflict` for the second), and batches in opposite order don't deadlock. See "Two requests at once" in
+  `docs/backend/diagnosis-sync.md`.
 - `.github/CODEOWNERS`: GitHub requests a review from each folder's owner and a backup. `docs/repo-settings.md`
   lists the branch protection to set on `main`, and ADR 0015 explains the choice. The PR template asks for all
   three approvals on `docs/` changes.
