@@ -16,10 +16,11 @@ import { icons } from "../icons.js";
 import { t } from "../i18n.js";
 import { esc } from "../ui.js";
 import { replace } from "../router.js";
-import { session, addHistoryEntry } from "../state.js";
+import { session, state, addHistoryEntry } from "../state.js";
 import { diagnose } from "../inference/diagnose.js";
-import { checkImageQuality, makeThumbnail } from "../image-quality.js";
+import { checkImageQuality, makeThumbnail, makeUploadPhoto } from "../image-quality.js";
 import { displayName } from "../disease.js";
+import { sync } from "../sync.js";
 
 /** Minimum time on screen, so the step reads as progress rather than a flash. */
 const MIN_VISIBLE_MS = 900;
@@ -68,12 +69,14 @@ export function mount() {
 
       const prediction = await diagnose(session.imageBlob);
       session.prediction = prediction;
+      session.clientId = crypto.randomUUID();
 
       // Only a usable reading is worth keeping; "consult" means the model
       // could not identify anything, so there is nothing to file.
       if (prediction.status !== "consult") {
         const thumb = await makeThumbnail(session.imageBlob);
         addHistoryEntry({
+          clientId: session.clientId,
           classId: prediction.class_id,
           name: displayName(prediction.class_id),
           confidence: prediction.confidence,
@@ -83,6 +86,8 @@ export function mount() {
           thumb,
         });
       }
+
+      queueCheck(session.clientId, prediction, session.imageBlob);
 
       await settle(startedAt);
       if (cancelled) return;
@@ -98,6 +103,13 @@ export function mount() {
       await settle(startedAt);
       if (!cancelled) replace("/consult");
     }
+  }
+
+  // Not awaited: finding the location and resizing must not hold up the result.
+  async function queueCheck(clientId, prediction, blob) {
+    const capturedAt = Date.now();
+    const photo = state.photoConsent ? await makeUploadPhoto(blob).catch(() => null) : null;
+    sync.addDiagnosis({ clientId, prediction, capturedAt, photo });
   }
 
   function settle(startedAt) {

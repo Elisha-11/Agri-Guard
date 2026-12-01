@@ -15,7 +15,7 @@ import { t } from "../i18n.js";
 import { esc, bindBack } from "../ui.js";
 import { back, replace } from "../router.js";
 import { session } from "../state.js";
-import { makeThumbnail } from "../image-quality.js";
+import { makeThumbnail, makeUploadPhoto } from "../image-quality.js";
 import { findAgrovet, knownDistrict } from "../agrovets.js";
 import { agrovetRequests, cropOf, requestContext } from "../agrovet-requests.js";
 import { mockBanner, avBack, diagnosisLabel, isOnline } from "./agrovet-ui.js";
@@ -141,6 +141,7 @@ export function mount(root, params = {}) {
     };
 
     let thumb = null;
+    let photo = null;
     if (share.photo) {
       try {
         thumb =
@@ -148,8 +149,12 @@ export function mount(root, params = {}) {
           (context?.useSessionPhoto && session.imageBlob
             ? await makeThumbnail(session.imageBlob)
             : null);
+        photo =
+          context?.useSessionPhoto && session.imageBlob
+            ? await makeUploadPhoto(session.imageBlob)
+            : thumb && (await (await fetch(thumb)).blob());
       } catch {
-        thumb = null; // a photo the browser cannot decode is simply not attached
+        // a photo the browser cannot decode is simply not attached
       }
     }
 
@@ -161,6 +166,8 @@ export function mount(root, params = {}) {
       description: root.querySelector("#ag-av-description").value,
       share,
       thumb,
+      photo,
+      diagnosisClientId: context?.diagnosisClientId ?? null,
     });
 
     // The detail screen says "Saved. It will send when you have signal." when it is still queued.

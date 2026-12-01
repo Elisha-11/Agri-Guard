@@ -1,7 +1,7 @@
 {
   "app.tagline": "Photograph a leaf to check for disease.",
 
-  "demo.notice": "Early test model: it has learned maize and soybean from a few hundred photos. Check with an extension officer before you treat.",
+  "demo.notice": "Early test model. It can be wrong. Check with an extension officer before you treat.",
 
   "action.back": "Go back",
   "action.listen": "Listen",
@@ -103,6 +103,41 @@
   "code.wrong": "Wrong code. Please try again.",
   "code.signIn": "Sign in",
   "code.demoNote": "No SMS service is connected yet. Your code is {code}.",
+
+  "auth.error.offline": "No signal. You need signal to sign in.",
+  "auth.error.phone": "That is not a Zambian mobile number. Please check it.",
+  "auth.error.code": "Wrong or expired code. Check the SMS or send a new code.",
+  "auth.error.limited": "Too many tries. Please wait a few minutes and try again.",
+  "auth.error.sms": "We could not send the SMS. Please try again in a few minutes.",
+  "auth.error.server": "Something went wrong. Please try again.",
+
+  "profile.title": "My profile",
+  "profile.welcome": "Welcome to AgriGuard",
+  "profile.explain": "This helps us show agrovets near you. You can leave any of it empty.",
+  "profile.name": "Your name",
+  "profile.province": "Province",
+  "profile.provinceNone": "Choose a province",
+  "profile.district": "District",
+  "profile.save": "Save",
+  "profile.skip": "Skip for now",
+
+  "settings.shareLocation": "Add my rough location to checks",
+  "settings.shareLocationHint": "About 1 km, never your exact farm. Helps warn farmers near you.",
+  "settings.photoConsent": "Share my leaf photos",
+  "settings.photoConsentHint": "Experts use them to improve the app. You can turn this off.",
+  "settings.mobilePhotos": "Send photos on mobile data",
+  "settings.mobilePhotosHint": "If off, photos wait for Wi-Fi.",
+  "settings.pending": "Waiting to send: {count}",
+  "settings.notSynced": "Could not send: {count}",
+  "settings.signInAgain": "Sign in again to send your checks",
+
+  "feedback.question": "Was this right?",
+  "feedback.yes": "Yes",
+  "feedback.no": "No",
+  "feedback.what": "What do you think it is?",
+  "feedback.unknown": "I do not know",
+  "feedback.send": "Send",
+  "feedback.thanks": "Thank you. Your answer helps improve the app.",
 
   "status.online": "Online",
   "status.offline": "Offline",

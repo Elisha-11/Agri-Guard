@@ -21,6 +21,8 @@ import { startAdvisorySync } from "./advisory.js";
 import { startAlertSync } from "./alerts.js";
 import { startModelUpdates } from "./inference/model.js";
 import { startAgrovetSync } from "./agrovet-requests.js";
+import { startSync } from "./sync.js";
+import { AUTH_DEMO, hasTokens } from "./auth.js";
 
 import * as capture from "./screens/capture.js";
 import * as processing from "./screens/processing.js";
@@ -38,6 +40,7 @@ import * as agrovets from "./screens/agrovets.js";
 import * as agrovetRequest from "./screens/agrovet-request.js";
 import * as requests from "./screens/requests.js";
 import * as requestDetail from "./screens/request-detail.js";
+import * as profile from "./screens/profile.js";
 
 const AUTH_ROUTES = new Set(["/sign-in", "/code"]);
 
@@ -59,12 +62,14 @@ defineRoutes({
   "/agrovet-request": agrovetRequest,
   "/requests": requests,
   "/request": requestDetail,
+  "/profile": profile,
   "*": capture,
 });
 
 setGuard((path) => {
   if (!state.signedIn && !AUTH_ROUTES.has(path)) return "/sign-in";
-  if (state.signedIn && path === "/sign-in") return "/capture";
+  // A farmer whose session ended may sign in again, but keeps using the app meanwhile.
+  if (state.signedIn && path === "/sign-in" && (AUTH_DEMO || hasTokens())) return "/capture";
   return null;
 });
 
@@ -77,4 +82,5 @@ initI18n(state.language).then(() => {
   startAlertSync();
   startModelUpdates();
   startAgrovetSync();
+  startSync();
 });

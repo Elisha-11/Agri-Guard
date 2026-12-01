@@ -12,6 +12,7 @@ import { t, setLanguage, currentLanguage, LANGUAGES } from "../i18n.js";
 import { esc, backButton, bindBack } from "../ui.js";
 import { back } from "../router.js";
 import { state } from "../state.js";
+import { sync } from "../sync.js";
 import { refreshAdvisory } from "../advisory.js";
 
 export function render() {
@@ -68,6 +69,7 @@ export function mount(root) {
       state.language = code;
       await setLanguage(code);
       refreshAdvisory(code); // advice in the new language, in the background
+      sync.editProfile({ preferred_language: code }).catch(() => {});
 
       // Re-render in the newly chosen language.
       root.innerHTML = render();

@@ -8,7 +8,7 @@
  * them as native requests, so the backend needs no CORS entry for the app.
  */
 
-import { SystemBars, SystemBarsStyle } from "@capacitor/core";
+import { CapacitorHttp, SystemBars, SystemBarsStyle } from "@capacitor/core";
 
 export const isNative = Boolean(globalThis.window?.Capacitor?.isNativePlatform?.());
 
@@ -18,6 +18,31 @@ const NATIVE_API_BASE = import.meta.env.VITE_API_BASE || "https://agri-guard-sta
 /** `apiUrl("/api/v1/health/")` → a URL that works in the browser and the app. */
 export function apiUrl(path) {
   return isNative ? `${NATIVE_API_BASE}${path}` : path;
+}
+
+function base64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+/**
+ * `fetch` for a JPEG body inside the Android app. Capacitor's patched `fetch`
+ * decodes bytes as text, which corrupts a photo, so this calls the native
+ * request directly. Only `status` and `ok` of the answer exist.
+ */
+export async function putJpegNative(url, init) {
+  const result = await CapacitorHttp.request({
+    url,
+    method: init.method,
+    headers: init.headers,
+    data: base64(init.body),
+    dataType: "file",
+  });
+  const { status } = result;
+  return { status, ok: status >= 200 && status < 300 };
 }
 
 /**

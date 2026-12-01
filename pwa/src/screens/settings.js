@@ -14,8 +14,22 @@ import { apiUrl } from "../native.js";
 import { clearAlerts } from "../alerts.js";
 import { currentModelVersion, modelUpdateStatus } from "../inference/model.js";
 import { state, signOut } from "../state.js";
+import { AUTH_DEMO, clearTokens, hasTokens } from "../auth.js";
+import { sync, SYNC_UPDATED } from "../sync.js";
 import { stopSpeaking } from "../speech.js";
 import pkg from "../../package.json";
+
+function toggleRow(id, label, hint, on) {
+  return `
+    <div class="ag-row ag-row--toggle">
+      <span class="ag-row__stack">
+        <span class="ag-row__label" id="${id}-label">${esc(label)}</span>
+        <span class="ag-row__hint">${esc(hint)}</span>
+      </span>
+      <button type="button" class="ag-switch" id="${id}" role="switch" aria-checked="${on}"
+        aria-labelledby="${id}-label"></button>
+    </div>`;
+}
 
 export function render() {
   const phone = state.phone ? formatPhone(state.phone) : t("settings.phoneUnset");
@@ -63,6 +77,40 @@ export function render() {
       </div>
 
       <div class="ag-settings__group">
+        <button type="button" class="ag-row ag-row--toggle" id="ag-profile-row">
+          <span class="ag-row__label">${esc(t("profile.title"))}</span>
+          <img src="${icons.chevronRight20}" alt="" width="20" height="20" />
+        </button>
+        ${toggleRow(
+          "ag-share-location",
+          t("settings.shareLocation"),
+          t("settings.shareLocationHint"),
+          state.shareLocation,
+        )}
+        ${toggleRow(
+          "ag-photo-consent",
+          t("settings.photoConsent"),
+          t("settings.photoConsentHint"),
+          state.photoConsent,
+        )}
+        ${toggleRow(
+          "ag-mobile-photos",
+          t("settings.mobilePhotos"),
+          t("settings.mobilePhotosHint"),
+          state.photosOnMobileData,
+        )}
+      </div>
+
+      <p class="ag-settings__sync" id="ag-sync" role="status"></p>
+      ${
+        hasTokens() || AUTH_DEMO
+          ? ""
+          : `<button type="button" class="ag-btn" id="ag-signin-again">${esc(
+              t("settings.signInAgain"),
+            )}</button>`
+      }
+
+      <div class="ag-settings__group">
         <button type="button" class="ag-row ag-row--signout" id="ag-signout">
           <span class="ag-row__icon"><img src="${
             icons.logout
@@ -93,11 +141,47 @@ export function mount(root) {
     if (!next) stopSpeaking();
   });
 
-  root.querySelector("#ag-signout").addEventListener("click", () => {
+  root.querySelector("#ag-profile-row").addEventListener("click", () => go("/profile"));
+
+  const bindSwitch = (id, apply) => {
+    const button = root.querySelector(id);
+    button.addEventListener("click", () => {
+      const next = button.getAttribute("aria-checked") !== "true";
+      button.setAttribute("aria-checked", String(next));
+      apply(next);
+    });
+  };
+  const edit = (changes) =>
+    sync.editProfile(changes).catch((error) => console.error("Setting not queued:", error));
+  bindSwitch("#ag-share-location", (next) => edit({ location_consent: next }));
+  bindSwitch("#ag-photo-consent", (next) => edit({ photo_consent: next }));
+  bindSwitch("#ag-mobile-photos", (next) => {
+    state.photosOnMobileData = next;
+    if (next) sync.flush();
+  });
+
+  const syncLine = root.querySelector("#ag-sync");
+  const showPending = async () => {
+    const { waiting, failed } = await sync.pending().catch(() => ({ waiting: 0, failed: 0 }));
+    syncLine.textContent = [
+      waiting ? t("settings.pending", { count: waiting }) : "",
+      failed ? t("settings.notSynced", { count: failed }) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  showPending();
+  window.addEventListener(SYNC_UPDATED, showPending);
+
+  const leave = () => {
     signOut();
+    clearTokens();
     clearAlerts();
     go("/sign-in");
-  });
+  };
+  root.querySelector("#ag-signout").addEventListener("click", leave);
+  // Signing in again as the same farmer picks the queue up where it stopped.
+  root.querySelector("#ag-signin-again")?.addEventListener("click", () => go("/sign-in"));
 
   const modelLine = root.querySelector("#ag-model");
   currentModelVersion().then((version) => {
@@ -125,5 +209,6 @@ export function mount(root) {
 
   return () => {
     live = false;
+    window.removeEventListener(SYNC_UPDATED, showPending);
   };
 }

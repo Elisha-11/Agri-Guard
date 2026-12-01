@@ -15,7 +15,8 @@ import { icons, photos } from "../icons.js";
 import { t } from "../i18n.js";
 import { esc, demoNote, backButton, severityBar, bindBack } from "../ui.js";
 import { go, back } from "../router.js";
-import { session, findHistoryEntry } from "../state.js";
+import { session, findHistoryEntry, findHistoryByClientId } from "../state.js";
+import { feedbackCard, bindFeedback } from "./feedback-card.js";
 import { displayName, severityDisplay, confidencePercent } from "../disease.js";
 import { adviceFor, adviceCards, advisoryMessage } from "../advisory.js";
 import { alertFor } from "../alerts.js";
@@ -84,9 +85,18 @@ export function agrovetContext(params = {}) {
       : subject?.fromAlert
         ? null
         : session.prediction?.status ?? null,
+    diagnosisClientId: checkEntry(params)?.clientId ?? null,
     thumb: entry?.thumb ?? null,
     useSessionPhoto: !entry && !subject?.fromAlert,
   };
+}
+
+/** The saved check behind this result, which feedback is about. */
+function checkEntry(params) {
+  if (params.classId) return null;
+  return params.entryId
+    ? findHistoryEntry(params.entryId)
+    : findHistoryByClientId(session.clientId);
 }
 
 /** Published advice for the subject, its cards, and the name to show. */
@@ -206,6 +216,7 @@ export function render(params = {}) {
 
           ${draftNote(view.advice)}
           <div class="ag-sections">${cardsHtml(view.cards)}</div>
+          ${feedbackCard(checkEntry(params))}
         </div>
       </div>
 
@@ -273,6 +284,7 @@ export function mount(root, params = {}) {
 
   listen.addEventListener("click", onListen);
   bindFindAgrovet(root, () => agrovetContext(params));
+  bindFeedback(root, checkEntry(params));
 
   return () => stopSpeaking();
 }

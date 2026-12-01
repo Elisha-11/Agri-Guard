@@ -1,14 +1,10 @@
 /**
  * Network calls for the agrovet feature, behind ONE switch.
  *
- * MOCK MODE. The endpoints used here come from the agrovet request spec
- * (v2) that the backend is implementing as API contract 0.6.0. That contract
- * is NOT in docs/api-contract.yaml yet (the repo is at 0.5.0), so while
- * `AGROVET_MOCK` is on, every call is answered by the in-memory fake server
- * in src/agrovet-mock.js instead of the network. The fake uses only the
- * spec's field names.
+ * Calls go to the backend (contract 0.6.0) as the signed-in farmer. The fake
+ * server in src/agrovet-mock.js is for demos without a backend:
  *
- *   npm run dev                          mock on (VITE_AGROVET_MOCK=false turns it off)
+ *   npm run dev                          mock off (VITE_AGROVET_MOCK=true turns it on)
  *   vite build                           mock OFF: a release never has fake shops
  *   vite build --mode demo               mock on, for demo builds only
  *
@@ -16,10 +12,9 @@
  * fake server is loaded only through a dynamic import behind the switch, so a
  * release build leaves it, its fake shops and their dummy numbers out
  * entirely.
- *
- * Remove the mock once contract 0.6.0 is merged and staging serves it.
  */
 
+import { authFetch } from "./auth.js";
 import { apiUrl } from "./native.js";
 
 // A build decides on PROD and MODE only: the bundler replaces both with
@@ -28,12 +23,12 @@ import { apiUrl } from "./native.js";
 // why it is only read in development.)
 export const AGROVET_MOCK = import.meta.env.PROD
   ? import.meta.env.MODE === "demo"
-  : import.meta.env.VITE_AGROVET_MOCK !== "false";
+  : import.meta.env.VITE_AGROVET_MOCK === "true";
 
 /** Longest message a farmer can send (1,000 characters, confirmed by the project lead). */
 export const MESSAGE_MAX_LENGTH = 1000;
 
-/** The farmer's district in mock mode. The real app will read it from GET /me/. */
+/** The farmer's district in mock mode. The real one is in the profile. */
 export const MOCK_DISTRICT = AGROVET_MOCK ? "Example District" : null;
 
 /** `fetch` for agrovet endpoints: the fake server in mock mode, the network otherwise. */
@@ -42,5 +37,6 @@ export async function agrovetFetch(path, init = {}) {
     const { mockServer } = await import("./agrovet-mock.js");
     return mockServer.handle(path, init);
   }
-  return fetch(apiUrl(path), init);
+  // The directory is public; everything else belongs to the signed-in farmer.
+  return path.startsWith("/api/v1/agrovets/") ? fetch(apiUrl(path), init) : authFetch(path, init);
 }

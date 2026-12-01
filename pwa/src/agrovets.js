@@ -74,11 +74,10 @@ export function roughLocation() {
 }
 
 /**
- * The farmer's district, when the app knows it. Real sign-in will read it from
- * GET /me/; until then only the mock profile has one.
+ * The farmer's district, when the app knows it (their profile, src/sync.js).
  */
 export function knownDistrict() {
-  return MOCK_DISTRICT;
+  return MOCK_DISTRICT ?? (state.profile.district || null);
 }
 
 /** Great-circle distance in km. */

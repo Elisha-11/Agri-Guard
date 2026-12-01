@@ -85,9 +85,7 @@ function measure(data, width, height) {
  *   `reasons` holds any of "blurry", "dark", "small".
  */
 export async function checkImageQuality(blob) {
-  const bitmap = await toBitmap(blob);
-  const width = bitmap.width || bitmap.naturalWidth;
-  const height = bitmap.height || bitmap.naturalHeight;
+  const { bitmap, width, height } = await decode(blob);
 
   const reasons = [];
   if (Math.min(width, height) < THRESHOLDS.minShortSide) reasons.push("small");
@@ -116,24 +114,59 @@ export async function checkImageQuality(blob) {
   };
 }
 
+/** Decode a photo, with its size in `width` and `height` whichever decoder was used. */
+async function decode(blob) {
+  const bitmap = await toBitmap(blob);
+  return {
+    bitmap,
+    width: bitmap.width || bitmap.naturalWidth,
+    height: bitmap.height || bitmap.naturalHeight,
+  };
+}
+
+/** Draw part of a decoded photo onto a new canvas, and free the photo. */
+function drawTo(bitmap, outWidth, outHeight, sx, sy, sw, sh) {
+  const canvas = document.createElement("canvas");
+  canvas.width = outWidth;
+  canvas.height = outHeight;
+  canvas.getContext("2d").drawImage(bitmap, sx, sy, sw, sh, 0, 0, outWidth, outHeight);
+  if (typeof bitmap.close === "function") bitmap.close();
+  return canvas;
+}
+
 /**
  * Shrink a photo to a square thumbnail data URL for the history list.
  * Keeps localStorage small — full photos are never persisted.
  */
 export async function makeThumbnail(blob, size = 112) {
-  const bitmap = await toBitmap(blob);
-  const width = bitmap.width || bitmap.naturalWidth;
-  const height = bitmap.height || bitmap.naturalHeight;
+  const { bitmap, width, height } = await decode(blob);
   const side = Math.min(width, height);
-
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-
-  canvas
-    .getContext("2d")
-    .drawImage(bitmap, (width - side) / 2, (height - side) / 2, side, side, 0, 0, size, size);
-
-  if (typeof bitmap.close === "function") bitmap.close();
+  const canvas = drawTo(bitmap, size, size, (width - side) / 2, (height - side) / 2, side, side);
   return canvas.toDataURL("image/jpeg", 0.7);
+}
+
+/**
+ * A JPEG to upload: at most `size` px on the long side, well under the API's
+ * 1 MB. Redrawing also leaves the camera's metadata (GPS included) behind.
+ */
+export async function makeUploadPhoto(blob, size = 1024) {
+  const { bitmap, width, height } = await decode(blob);
+  const scale = Math.min(1, size / Math.max(width, height));
+  const canvas = drawTo(
+    bitmap,
+    Math.round(width * scale),
+    Math.round(height * scale),
+    0,
+    0,
+    width,
+    height,
+  );
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (result) => (result ? resolve(result) : reject(new Error("Could not encode the photo"))),
+      "image/jpeg",
+      0.85,
+    );
+  });
 }

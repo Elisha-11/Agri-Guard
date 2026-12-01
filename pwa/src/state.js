@@ -5,8 +5,8 @@
  * offline and across restarts. The image being diagnosed right now is held in
  * memory only — a full-size photo has no business in localStorage.
  *
- * When the backend sync described in docs/offline-sync.md lands, the history
- * entries written here are the records that will be pushed up.
+ * Checks are sent to the server by src/sync.js; the entries here are what the
+ * phone shows. On a shared phone each farmer sees only their own (`owner`).
  */
 
 const KEY = "agriguard.v1";
@@ -20,6 +20,12 @@ const defaults = {
   // Nearby outbreak alerts use the phone's location only after the farmer
   // turns them on (docs/offline-sync.md "Location and privacy", ADR 0019).
   locationConsent: false,
+  // The three below are opt-in, per farmer, and reset on sign-out (src/sync.js).
+  shareLocation: false,
+  photoConsent: false,
+  photosOnMobileData: false,
+  profile: {},
+  profileUpdatedAt: null,
   history: [],
 };
 
@@ -46,6 +52,11 @@ function save() {
         phone: persisted.phone,
         signedIn: persisted.signedIn,
         locationConsent: persisted.locationConsent,
+        shareLocation: persisted.shareLocation,
+        photoConsent: persisted.photoConsent,
+        photosOnMobileData: persisted.photosOnMobileData,
+        profile: persisted.profile,
+        profileUpdatedAt: persisted.profileUpdatedAt,
         history: persisted.history,
       }),
     );
@@ -54,6 +65,9 @@ function save() {
     // not be remembered next time.
   }
 }
+
+/** Entries from before accounts existed have no owner and stay visible. */
+const mine = (entry) => !entry.owner || entry.owner === persisted.phone;
 
 export const state = {
   get language() {
@@ -96,8 +110,29 @@ export const state = {
     save();
   },
 
+  get shareLocation() {
+    return persisted.shareLocation;
+  },
+  get photoConsent() {
+    return persisted.photoConsent;
+  },
+  get photosOnMobileData() {
+    return persisted.photosOnMobileData;
+  },
+  set photosOnMobileData(value) {
+    persisted.photosOnMobileData = Boolean(value);
+    save();
+  },
+  /** display_name, province and district. */
+  get profile() {
+    return persisted.profile;
+  },
+  get profileUpdatedAt() {
+    return persisted.profileUpdatedAt;
+  },
+
   get history() {
-    return persisted.history;
+    return persisted.history.filter(mine);
   },
 };
 
@@ -114,6 +149,8 @@ export const session = {
   prediction: null,
   /** @type {string[]} reasons the quality check rejected the photo */
   rejectReasons: [],
+  /** @type {string|null} client_id of this check, once it has a prediction */
+  clientId: null,
 };
 
 export function setSessionImage(blob) {
@@ -121,22 +158,73 @@ export function setSessionImage(blob) {
   session.imageBlob = blob;
   session.imageUrl = blob ? URL.createObjectURL(blob) : null;
   session.prediction = null;
+  session.clientId = null;
   session.rejectReasons = [];
 }
 
 /** Add a completed check to the history. `thumb` is a small data URL. */
 export function addHistoryEntry(entry) {
-  persisted.history.unshift({ id: `check-${Date.now()}`, checkedAt: Date.now(), ...entry });
-  persisted.history.length = Math.min(persisted.history.length, MAX_HISTORY);
+  persisted.history.unshift({
+    id: `check-${Date.now()}`,
+    checkedAt: Date.now(),
+    owner: persisted.phone,
+    ...entry,
+  });
+  trimHistory();
+  save();
+}
+
+/** Keep each farmer's newest MAX_HISTORY checks. */
+function trimHistory() {
+  const kept = new Map();
+  persisted.history = persisted.history.filter((entry) => {
+    const count = (kept.get(entry.owner) ?? 0) + 1;
+    kept.set(entry.owner, count);
+    return count <= MAX_HISTORY;
+  });
+}
+
+/** Add checks restored from the server that this phone does not have. */
+export function mergeHistory(entries, owner) {
+  const known = new Set(persisted.history.map((entry) => entry.clientId).filter(Boolean));
+  const fresh = entries.filter((entry) => !known.has(entry.clientId));
+  if (!fresh.length) return;
+  persisted.history.push(...fresh.map((entry) => ({ ...entry, owner })));
+  persisted.history.sort((a, b) => b.checkedAt - a.checkedAt);
+  trimHistory();
+  save();
+}
+
+export function updateHistoryEntry(clientId, changes) {
+  const entry = persisted.history.find((item) => item.clientId === clientId);
+  if (!entry) return;
+  Object.assign(entry, changes);
+  save();
+}
+
+export function findHistoryByClientId(clientId) {
+  return (clientId && state.history.find((item) => item.clientId === clientId)) || null;
+}
+
+/** Take profile fields (contract `Farmer`, or part of it) for the farmer `owner`. */
+export function adoptProfile(changes, owner) {
+  if (owner !== persisted.phone) return; // signed out meanwhile
+  for (const key of ["display_name", "province", "district"]) {
+    if (key in changes) persisted.profile = { ...persisted.profile, [key]: changes[key] };
+  }
+  if (changes.preferred_language) persisted.language = changes.preferred_language;
+  if ("photo_consent" in changes) persisted.photoConsent = changes.photo_consent === true;
+  if ("location_consent" in changes) persisted.shareLocation = changes.location_consent === true;
+  if (changes.updated_at) persisted.profileUpdatedAt = changes.updated_at;
   save();
 }
 
 export function findHistoryEntry(id) {
-  return persisted.history.find((item) => item.id === id) ?? null;
+  return state.history.find((item) => item.id === id) ?? null;
 }
 
 export function clearHistory() {
-  persisted.history.length = 0;
+  persisted.history = persisted.history.filter((entry) => !mine(entry));
   save();
 }
 
@@ -145,5 +233,10 @@ export function signOut() {
   persisted.phone = "";
   // A shared phone: the next person must opt in to location themselves.
   persisted.locationConsent = false;
+  persisted.shareLocation = false;
+  persisted.photoConsent = false;
+  persisted.photosOnMobileData = false;
+  persisted.profile = {};
+  persisted.profileUpdatedAt = null;
   save();
 }

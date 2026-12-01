@@ -2426,3 +2426,73 @@ body {
   border-radius: 10px;
   cursor: pointer;
 }
+
+/* Profile, sharing settings and feedback (not in the Figma file) */
+.ag-row--toggle {
+  justify-content: space-between;
+}
+.ag-row__hint {
+  display: block;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.ag-row--toggle .ag-row__stack {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ag-row--toggle .ag-switch {
+  flex: 0 0 auto;
+}
+.ag-settings__sync {
+  text-align: center;
+  font-size: 14px;
+}
+.ag-settings__sync:empty {
+  display: none;
+}
+.ag-field {
+  display: block;
+  margin-top: 16px;
+}
+.ag-field__label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.ag-field__input {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid #b7c4bc;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 16px;
+}
+.ag-feedback {
+  margin-top: 16px;
+}
+.ag-feedback__question {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.ag-feedback__row {
+  display: flex;
+  gap: 12px;
+}
+.ag-feedback__btn {
+  flex: 1 1 0;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 20px;
+  border: 1px solid #2c5f2d;
+  border-radius: 12px;
+  background: #fff;
+  color: #2c5f2d;
+  font-weight: 600;
+}
+.ag-feedback__done {
+  margin-top: 16px;
+}
+#ag-signin-again {
+  margin-top: 16px;
+}

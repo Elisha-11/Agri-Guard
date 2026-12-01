@@ -6,15 +6,16 @@
  * is "097 000 0000", so both 097… (10 digits) and 97… (9 digits) are
  * accepted; the 9 digits after +260 are what is stored.
  *
- * There is no auth endpoint in docs/api-contract.yaml yet, so no SMS is sent:
- * enter-code.js generates the code locally and shows it on screen.
+ * The code is sent by SMS (src/auth.js). In a demo build no SMS is sent and
+ * enter-code.js shows a made-up code instead.
  */
 
 import { icons } from "../icons.js";
 import { t } from "../i18n.js";
 import { esc } from "../ui.js";
 import { go } from "../router.js";
-import { state } from "../state.js";
+import { state, signOut } from "../state.js";
+import { AUTH_DEMO, clearTokens, requestCode } from "../auth.js";
 
 /** Zambian mobile numbers are 9 digits after the +260 country code. */
 const LOCAL_DIGITS = 9;
@@ -70,7 +71,8 @@ export function mount(root) {
     error.textContent = "";
   });
 
-  const submit = () => {
+  const submit = async () => {
+    if (send.disabled) return;
     const digits = localNumber(input.value);
 
     if (!digits) {
@@ -79,6 +81,22 @@ export function mount(root) {
       return;
     }
 
+    if (!AUTH_DEMO) {
+      send.disabled = true;
+      error.textContent = "";
+      const result = await requestCode(digits);
+      send.disabled = false;
+      if (!result.ok) {
+        error.textContent = t(`auth.error.${result.problem}`);
+        return;
+      }
+    }
+
+    // A different farmer: the last one's consents and profile must not carry over.
+    if (digits !== state.phone) {
+      signOut();
+      clearTokens();
+    }
     state.phone = digits;
     go("/code");
   };

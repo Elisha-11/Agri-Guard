@@ -5,8 +5,8 @@
  * the bare green back arrow, the 10-minute expiry and 60-second resend wait
  * all come from the frame.
  *
- * No SMS gateway exists yet, so the code is generated in the browser and
- * shown on screen behind a clearly marked demo note.
+ * The server checks the code (src/auth.js). Only a demo build makes up a code
+ * in the browser and shows it behind a clearly marked note.
  */
 
 import { t } from "../i18n.js";
@@ -14,6 +14,9 @@ import { icons } from "../icons.js";
 import { esc, backButton, bindBack, formatPhone } from "../ui.js";
 import { go, back } from "../router.js";
 import { state } from "../state.js";
+import { AUTH_DEMO, requestCode, verifyCode } from "../auth.js";
+import { sync } from "../sync.js";
+import { agrovetRequests } from "../agrovet-requests.js";
 
 const CODE_LENGTH = 6;
 const EXPIRY_SECONDS = 600;
@@ -89,13 +92,16 @@ export function mount(root) {
   const resend = root.querySelector("#ag-resend");
   const error = root.querySelector("#ag-error");
   const devnote = root.querySelector("#ag-devnote");
+  const signIn = root.querySelector("#ag-signin");
 
-  let code = generateCode();
+  let code = AUTH_DEMO ? generateCode() : null;
+  let busy = false;
+  let live = true;
   let secondsLeft = EXPIRY_SECONDS;
   let cooldownLeft = RESEND_COOLDOWN_SECONDS;
 
   const showCode = () => {
-    devnote.textContent = t("code.demoNote", { code });
+    devnote.textContent = AUTH_DEMO ? t("code.demoNote", { code }) : "";
   };
 
   const tick = () => {
@@ -145,7 +151,8 @@ export function mount(root) {
     });
   });
 
-  function submit() {
+  async function submit() {
+    if (busy) return;
     const entered = digits.map((box) => box.value).join("");
 
     if (entered.length !== CODE_LENGTH) {
@@ -158,17 +165,46 @@ export function mount(root) {
       return;
     }
 
-    if (entered !== code) {
-      error.textContent = t("code.wrong");
-      return;
+    let isNew = false;
+    if (AUTH_DEMO) {
+      if (entered !== code) {
+        error.textContent = t("code.wrong");
+        return;
+      }
+    } else {
+      busy = true;
+      signIn.disabled = true;
+      const result = await verifyCode(state.phone, entered);
+      busy = false;
+      signIn.disabled = false;
+      if (!result.ok) {
+        error.textContent = t(`auth.error.${result.problem}`);
+        return;
+      }
+      isNew = result.isNew;
     }
 
     state.signedIn = true;
-    go("/capture");
+    sync.restore({ isNew });
+    agrovetRequests.sync();
+    if (!live) return;
+    if (isNew) go("/profile", { welcome: true });
+    else go("/capture");
   }
 
-  resend.addEventListener("click", () => {
-    code = generateCode();
+  resend.addEventListener("click", async () => {
+    if (AUTH_DEMO) {
+      code = generateCode();
+    } else {
+      resend.disabled = true;
+      const result = await requestCode(state.phone);
+      if (!live) return;
+      if (!result.ok) {
+        resend.disabled = false;
+        error.textContent = t(`auth.error.${result.problem}`);
+        return;
+      }
+    }
     secondsLeft = EXPIRY_SECONDS;
     cooldownLeft = RESEND_COOLDOWN_SECONDS;
     digits.forEach((box) => {
@@ -180,8 +216,11 @@ export function mount(root) {
     tick();
   });
 
-  root.querySelector("#ag-signin").addEventListener("click", submit);
+  signIn.addEventListener("click", submit);
   digits[0].focus();
 
-  return () => clearInterval(timer);
+  return () => {
+    live = false;
+    clearInterval(timer);
+  };
 }

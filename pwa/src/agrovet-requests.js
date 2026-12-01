@@ -12,10 +12,10 @@
  *   request that never left the phone just takes it out of the outbox.
  * - Replies are fetched when the app opens, when signal comes back and when
  *   the farmer opens a request. There are no push notifications.
- * - The photo: until the backend picks a photo endpoint (spec §3), a shared
- *   photo is kept on the phone as a thumbnail and NOT uploaded.
- * - Messages (PROPOSED endpoints, mock only until the backend confirms them):
- *   each open request has one message thread. A farmer message goes through
+ * - The photo: a shared photo is uploaded after its request (kind
+ *   `agrovet_photo`); the phone keeps only a thumbnail. Choosing to show it to an
+ *   agrovet is not consent to train on it, so `photoConsent` plays no part.
+ * - Messages: each open request has one message thread. A farmer message goes through
  *   the outbox like everything else (kind `agrovet_message`, idempotent on the
  *   message's own `client_id`) and is always sent after the request it belongs
  *   to. Its status is "queued" (waiting for signal), "sending", "sent" or
@@ -28,8 +28,13 @@ import { agrovetFetch, MESSAGE_MAX_LENGTH } from "./agrovet-api.js";
 import { createOutbox } from "./outbox.js";
 import { AGROVETS_UPDATED, refreshDirectory } from "./agrovets.js";
 import { currentLanguage } from "./i18n.js";
+import { state } from "./state.js";
+import { putJpeg } from "./sync.js";
+import { AGROVET_MOCK } from "./agrovet-api.js";
 
 const KEY = "agriguard.agrovetRequests.v1";
+/** Each farmer on a shared phone has their own list. */
+const key = () => (state.phone ? `${KEY}.${state.phone}` : KEY);
 
 /** The diagnosis a "Find agrovet" button was pressed from. Page-lifetime only. */
 let context = null;
@@ -60,6 +65,7 @@ export function buildRequestPayload({
   district = null,
   description = "",
   share = {},
+  diagnosisClientId = null,
 }) {
   const payload = {
     client_id: clientId,
@@ -69,6 +75,8 @@ export function buildRequestPayload({
     share_phone: share.phone === true,
   };
   if (share.diagnosis !== false && classId) payload.class_id = classId;
+  if (share.diagnosis !== false && diagnosisClientId)
+    payload.diagnosis_client_id = diagnosisClientId;
   if (share.diagnosis !== false && predictionStatus) payload.prediction_status = predictionStatus;
   if (share.district !== false && district) payload.district = district;
   return payload;
@@ -104,6 +112,7 @@ const STATUS_RANK = { queued: 0, failed: 0, sent: 1, seen: 2, replied: 3, closed
 export function createAgrovetRequests(deps = {}) {
   const {
     fetchImpl = agrovetFetch,
+    uploadPhoto = AGROVET_MOCK ? async () => ({ ok: true, status: 204 }) : putJpeg,
     now = Date.now,
     uuid = () => crypto.randomUUID(),
     onChange = () => globalThis.window?.dispatchEvent?.(new Event(AGROVETS_UPDATED)),
@@ -114,14 +123,14 @@ export function createAgrovetRequests(deps = {}) {
 
   const read = () => {
     try {
-      return JSON.parse(storage().getItem(KEY) ?? "null") ?? { requests: [], since: null };
+      return JSON.parse(storage().getItem(key()) ?? "null") ?? { requests: [], since: null };
     } catch {
       return { requests: [], since: null };
     }
   };
   const write = (db) => {
     try {
-      storage().setItem(KEY, JSON.stringify(db));
+      storage().setItem(key(), JSON.stringify(db));
     } catch {
       // storage full: the request is still in the outbox and will be sent
     }
@@ -151,6 +160,7 @@ export function createAgrovetRequests(deps = {}) {
 
   const outbox = createOutbox({
     ...(deps.outboxStorage ? { storage: deps.outboxStorage } : {}),
+    owner: () => state.phone,
     handlers: {
       async agrovet_request(item) {
         const response = await post("/api/v1/agrovet-requests/", item.payload);
@@ -165,6 +175,11 @@ export function createAgrovetRequests(deps = {}) {
           update(item.client_id, () => ({ status: "failed" }));
         }
         return outcome;
+      },
+      async agrovet_photo(item) {
+        return outcomeOf(
+          await uploadPhoto(`/api/v1/agrovet-requests/${item.client_id}/photo/`, item.blob),
+        );
       },
       async agrovet_message(item) {
         const mark = (change) =>
@@ -233,7 +248,17 @@ export function createAgrovetRequests(deps = {}) {
      * Save a request and try to send it. Resolves to the saved request, whose
      * status says whether it went ("sent") or is waiting ("queued").
      */
-    async send({ agrovet, classId, predictionStatus, district, description, share, thumb }) {
+    async send({
+      agrovet,
+      classId,
+      predictionStatus,
+      district,
+      description,
+      share,
+      thumb,
+      photo = null,
+      diagnosisClientId = null,
+    }) {
       const clientId = uuid();
       const payload = buildRequestPayload({
         clientId,
@@ -243,6 +268,7 @@ export function createAgrovetRequests(deps = {}) {
         district,
         description,
         share,
+        diagnosisClientId,
       });
       const at = new Date(now()).toISOString();
 
@@ -263,6 +289,9 @@ export function createAgrovetRequests(deps = {}) {
       onChange();
 
       await outbox.add("agrovet_request", { client_id: clientId, payload });
+      if (share.photo !== false && photo) {
+        await outbox.add("agrovet_photo", { client_id: clientId, blob: photo });
+      }
       await flush();
       return this.find(clientId);
     },
@@ -374,7 +403,8 @@ export function createAgrovetRequests(deps = {}) {
         // Never reached the server: take it and its unsent messages out of the outbox.
         const pending = (await outbox.items()).filter(
           (item) =>
-            (item.kind === "agrovet_request" && item.client_id === clientId) ||
+            (["agrovet_request", "agrovet_photo"].includes(item.kind) &&
+              item.client_id === clientId) ||
             (item.kind === "agrovet_message" && item.request_client_id === clientId),
         );
         await Promise.all(pending.map((item) => outbox.remove(item.id)));
@@ -393,6 +423,7 @@ export function createAgrovetRequests(deps = {}) {
      */
     async refresh() {
       const db = read();
+      const farmer = state.phone;
       if (!db.requests.some((item) => item.status !== "queued")) return "none";
 
       try {
@@ -408,6 +439,7 @@ export function createAgrovetRequests(deps = {}) {
 
         const body = await response.json();
         const changed = Array.isArray(body) ? body : body?.results ?? [];
+        if (state.phone !== farmer) return "none"; // someone else has signed in meanwhile
         const fresh = read();
         for (const remote of changed) {
           const local = fresh.requests.find((item) => item.client_id === remote.client_id);

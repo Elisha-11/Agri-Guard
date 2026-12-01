@@ -6,9 +6,8 @@
  *   phone. The server only ever returns aggregate counts.
  * - The last response is kept in localStorage with the time it was fetched, so
  *   the card still shows offline with "last updated".
- * - Refreshed when the app opens and when the phone gets signal back. When the
- *   diagnosis sync queue lands (docs/offline-sync.md), call refreshAlerts() at
- *   the end of each sync as well.
+ * - Refreshed when the app opens and when the phone gets signal back. Also
+ *   at the end of each sync (src/sync.js).
  * - Alerts never carry advice text: each one links to the disease's published
  *   advice from src/advisory.js (ADR 0008).
  */
@@ -74,7 +73,7 @@ export function clearAlerts() {
 }
 
 /** The phone's coarse position, or null if unavailable or refused. */
-function currentPosition() {
+export function currentPosition() {
   if (!navigator.geolocation) return Promise.resolve(null);
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
