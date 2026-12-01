@@ -10,6 +10,10 @@ On release, Unreleased is renamed to the version and date, and `main` is tagged.
 
 ### Added
 
+- Agrovets (ADR 0020, contract 0.6.0): directory, requests, replies, messages and request photos, with admin.
+- PWA: real phone sign-in with SMS codes and token refresh (the on-screen code exists only in demo builds); a sync
+  queue for checks, photos, feedback and profile edits, kept separate per farmer on a shared phone; history restored
+  on a new phone; profile screen; consent switches for location and photos; "Was this right?" on results.
 - Nearby outbreak alerts (ADR 0019, contract 0.5.0): public `GET /api/v1/alerts/nearby/?lat=&lng=` returns, per
   disease, how many distinct farms within `OUTBREAK_RADIUS_KM` (10) reported it in the last `OUTBREAK_WINDOW_DAYS`
   (7), once at least `OUTBREAK_MIN_FARMS` (3) did. Counts only confident or officer-confirmed results, each farm
@@ -19,7 +23,6 @@ On release, Unreleased is renamed to the version and date, and `main` is tagged.
 - PWA: on-device diagnosis with the published TensorFlow.js model (bundled release, verified over-the-air
   updates), live scanning on the capture screen, and treatment advice only from the published advisory bundle.
 - Android app (Capacitor 8) wrapping the PWA, with camera and coarse-location permissions.
-
 - `docs/crop-priorities.md` and ADR 0018: finish the five current crops first, then add common beans; the crop
   ranking uses ZamStats' 2024 Integrated Agricultural Survey. Two new questions for the agronomist in
   `docs/class-taxonomy.md`.

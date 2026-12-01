@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.diagnoses",
     "apps.releases",
     "apps.alerts",
+    "apps.agrovets",
 ]
 
 # Farmers sign in with phone + SMS code, so the user model is keyed on phone (ADR 0003).
@@ -120,6 +121,10 @@ REST_FRAMEWORK = {
 OUTBREAK_RADIUS_KM = config("OUTBREAK_RADIUS_KM", default=10, cast=int)
 OUTBREAK_WINDOW_DAYS = config("OUTBREAK_WINDOW_DAYS", default=7, cast=int)
 OUTBREAK_MIN_FARMS = config("OUTBREAK_MIN_FARMS", default=3, cast=int)
+
+# Agrovet requests (ADR 0020). Past a limit the API answers 429 and the phone keeps the request queued.
+AGROVET_REQUESTS_PER_FARMER_PER_DAY = config("AGROVET_REQUESTS_PER_FARMER_PER_DAY", default=10, cast=int)
+AGROVET_REQUESTS_PER_AGROVET_PER_DAY = config("AGROVET_REQUESTS_PER_AGROVET_PER_DAY", default=100, cast=int)
 
 # Tokens (ADR 0006). Farmers can be offline for weeks, so refresh tokens are long-lived; each one works once
 # (rotation + blacklist), so a stolen refresh token stops working as soon as the farmer's phone uses its copy.

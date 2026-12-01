@@ -13,8 +13,9 @@ later. The server is never required for a diagnosis to happen.
 - Every new diagnosis and every feedback item is appended to the queue.
 - Flush in this order: profile edits (`PATCH /me/`), then farms (`POST /farms/`), then diagnoses, then feedback.
   A diagnosis can only reference a farm the server already has, and a location is only kept if the server
-  already knows the farmer consented (see below).
+  already knows the farmer consented (see below). Photos go last, after their diagnosis.
 - Flush when: the app opens online, the `online` event fires, or Background Sync fires (where supported).
+- Items are tagged with the signed-in farmer and only sent from that account (shared phones).
 - Batch size: up to **25 items** per `POST /api/v1/diagnoses/sync/`.
 - Retry with exponential backoff: 30 s, 2 min, 10 min, 1 h, then hourly. Reset on success.
 - On metered connections, photos are **not** uploaded unless the farmer allows it in Settings. Diagnosis metadata

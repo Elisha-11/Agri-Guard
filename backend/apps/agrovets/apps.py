@@ -1,0 +1,6 @@
+from django.apps import AppConfig
+
+
+class AgrovetsConfig(AppConfig):
+    name = "apps.agrovets"
+    verbose_name = "Agrovets"

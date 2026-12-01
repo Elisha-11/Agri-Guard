@@ -61,6 +61,7 @@ Architecture Decision Records (ADRs) explain **why** something is the way it is.
 | [0017](decisions/0017-staging-on-render-and-neon.md) | Staging on Render's free plan with a Neon database and the Africa's Talking sandbox | Proposed |
 | [0018](decisions/0018-finish-five-crops-then-add-beans.md) | Finish the five crops before adding more; common beans are next | Proposed |
 | [0019](decisions/0019-outbreak-alerts.md) | Warn farmers about nearby outbreaks with aggregate counts only | Proposed |
+| [0020](decisions/0020-agrovet-requests.md) | Farmers ask agrovets through the app; staff relay replies for now | Proposed |
 
 To add one, copy [decisions/0000-template.md](decisions/0000-template.md) to the next number.
 

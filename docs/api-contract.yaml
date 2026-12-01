@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AgriGuard AI API
-  version: 0.5.0
+  version: 0.6.0
   summary: Backend contract between the AgriGuard PWA and the Django REST API.
   description: |
     Source of truth for every endpoint (Build Step 2). Changes require approval from all three owners and a version
@@ -27,6 +27,7 @@ tags:
   - name: model
   - name: feedback
   - name: alerts
+  - name: agrovets
 
 paths:
   /health/:
@@ -499,6 +500,247 @@ paths:
                 $ref: "#/components/schemas/NearbyAlerts"
         "400":
           $ref: "#/components/responses/ValidationError"
+
+  /agrovets/:
+    get:
+      tags: [agrovets]
+      operationId: listAgrovets
+      summary: Approved agrovets (public, cached on the phone with an ETag)
+      security: []
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The directory, with an ETag header
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Agrovet"
+        "304":
+          description: Cached directory is current
+
+  /agrovet-requests/:
+    get:
+      tags: [agrovets]
+      operationId: listAgrovetRequests
+      summary: The farmer's own requests, with replies
+      parameters:
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Requests whose updated_at is after `since`
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgrovetRequest"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [agrovets]
+      operationId: createAgrovetRequest
+      summary: Ask an agrovet (idempotent on client_id)
+      description: |
+        Fields the farmer switched off are left out. Limits, by default 10 requests per farmer and
+        100 per agrovet in 24 hours (429), are server settings. `code` is `agrovet_unavailable` (400) when the agrovet is not approved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgrovetRequestCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetRequest"
+        "200":
+          description: Already stored (same client_id)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetRequest"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: client_id used by another account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /agrovet-requests/{client_id}/close/:
+    parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [agrovets]
+      operationId: closeAgrovetRequest
+      summary: Close a request (closing twice is a success)
+      responses:
+        "200":
+          description: Closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No request with this client_id on this account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /agrovet-requests/{client_id}/photo/:
+    parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [agrovets]
+      operationId: uploadAgrovetRequestPhoto
+      summary: Attach the photo the farmer chose to share with this agrovet
+      description: JPEG, max 1 MB. Needs no photo_consent, which is about model training. Metadata is stripped.
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "204":
+          description: Stored
+        "400":
+          description: Not a valid JPEG
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No request with this client_id on this account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: Larger than 1 MB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: Content-Type is not image/jpeg
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /agrovet-requests/{client_id}/messages/:
+    parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [agrovets]
+      operationId: listAgrovetMessages
+      summary: Messages on one request, oldest first
+      parameters:
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Messages created after `since`
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgrovetMessage"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No request with this client_id on this account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      tags: [agrovets]
+      operationId: sendAgrovetMessage
+      summary: Send a message (idempotent on client_id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgrovetMessageCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetMessage"
+        "200":
+          description: Already stored (same client_id)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetMessage"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No request with this client_id on this account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Request closed (`request_closed`), or client_id used elsewhere (`conflict`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
 components:
   securitySchemes:
@@ -992,3 +1234,265 @@ components:
           description: Most farms first
           items:
             $ref: "#/components/schemas/OutbreakAlert"
+
+    Agrovet:
+      type: object
+      required:
+        - id
+        - name
+        - town
+        - district
+        - province
+        - location
+        - phone
+        - whatsapp
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        town:
+          type: string
+        district:
+          type: string
+        province:
+          type: string
+        location:
+          anyOf:
+            - $ref: '#/components/schemas/GeoPoint'
+            - type: 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+        whatsapp:
+          type:
+            - string
+            - 'null'
+        updated_at:
+          type: string
+          format: date-time
+    AgrovetRequestCreate:
+      type: object
+      required:
+        - client_id
+        - agrovet_id
+        - crop
+      properties:
+        client_id:
+          type: string
+          format: uuid
+        agrovet_id:
+          type: string
+          format: uuid
+        crop:
+          $ref: '#/components/schemas/Crop'
+        description:
+          type: string
+          maxLength: 1000
+        class_id:
+          type: string
+        prediction_status:
+          type: string
+          enum:
+            - confident
+            - uncertain
+            - consult
+            - rejected
+        district:
+          type: string
+          maxLength: 60
+        share_phone:
+          type: boolean
+          default: false
+        diagnosis_client_id:
+          type: string
+          format: uuid
+    AgrovetReply:
+      type: object
+      required:
+        - id
+        - created_at
+        - in_stock
+        - price
+        - product
+        - visit_farm
+        - template_key
+        - text
+        - lang
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        in_stock:
+          type:
+            - boolean
+            - 'null'
+        price:
+          type:
+            - object
+            - 'null'
+          required:
+            - amount
+            - currency
+          properties:
+            amount:
+              type: number
+              minimum: 0
+            currency:
+              type: string
+              enum:
+                - ZMW
+        product:
+          type:
+            - object
+            - 'null'
+          required:
+            - id
+            - name
+          properties:
+            id:
+              type:
+                - string
+                - 'null'
+            name:
+              type: string
+        visit_farm:
+          type: boolean
+        template_key:
+          type:
+            - string
+            - 'null'
+        text:
+          type: string
+        lang:
+          $ref: '#/components/schemas/Language'
+    AgrovetRequest:
+      type: object
+      required:
+        - client_id
+        - agrovet_id
+        - crop
+        - description
+        - class_id
+        - prediction_status
+        - district
+        - share_phone
+        - has_photo
+        - status
+        - last_message_at
+        - created_at
+        - updated_at
+        - replies
+      properties:
+        client_id:
+          type: string
+          format: uuid
+        agrovet_id:
+          type: string
+          format: uuid
+        crop:
+          $ref: '#/components/schemas/Crop'
+        description:
+          type: string
+        class_id:
+          type:
+            - string
+            - 'null'
+        prediction_status:
+          type:
+            - string
+            - 'null'
+          enum:
+            - confident
+            - uncertain
+            - consult
+            - rejected
+            - null
+        district:
+          type:
+            - string
+            - 'null'
+        share_phone:
+          type: boolean
+        has_photo:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - sent
+            - seen
+            - replied
+            - closed
+        last_message_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        replies:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgrovetReply'
+    AgrovetMessageCreate:
+      type: object
+      required:
+        - client_id
+        - text
+      properties:
+        client_id:
+          type: string
+          format: uuid
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    AgrovetMessage:
+      type: object
+      required:
+        - id
+        - client_id
+        - request_client_id
+        - sender
+        - text
+        - template_key
+        - lang
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        client_id:
+          type: string
+          format: uuid
+        request_client_id:
+          type: string
+          format: uuid
+        sender:
+          type: string
+          enum:
+            - farmer
+            - agrovet
+        text:
+          type: string
+        template_key:
+          type:
+            - string
+            - 'null'
+        lang:
+          type:
+            - string
+            - 'null'
+        created_at:
+          type: string
+          format: date-time
