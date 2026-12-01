@@ -11,6 +11,9 @@ On release, Unreleased is renamed to the version and date, and `main` is tagged.
 ### Added
 
 - Agrovets (ADR 0020, contract 0.6.0): directory, requests, replies, messages and request photos, with admin.
+- Shop registration (ADR 0022, contract 0.8.0): shops register in the app with a phone number proved by SMS, an admin
+  approves or rejects in the admin, and only then can they sign in. Farmer sign-in with the same number is unaffected.
+- Agrovet inbox (ADR 0021, contract 0.7.0): shop staff sign in by phone, see their shop's open requests and reply.
 - PWA: real phone sign-in with SMS codes and token refresh (the on-screen code exists only in demo builds); a sync
   queue for checks, photos, feedback and profile edits, kept separate per farmer on a shared phone; history restored
   on a new phone; profile screen; consent switches for location and photos; "Was this right?" on results.
@@ -115,6 +118,8 @@ On release, Unreleased is renamed to the version and date, and `main` is tagged.
 
 ### Fixed
 
+- PWA, found on a real phone: a restart while waiting for the SMS no longer loses the code; failed sends are retried
+  within 10 minutes and on return to the app; agrovets get the full photo of a saved check, not its thumbnail.
 - Production settings refuse to start without a PostgreSQL `DATABASE_URL`. Staging's first deploy had it blank and
   quietly ran on SQLite on Render's wiped-on-restart disk. `docs/backend/staging.md` now saves the Neon string
   without showing it, stops commands that aren't pointed at Neon, and has a troubleshooting table.

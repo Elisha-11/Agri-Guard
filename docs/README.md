@@ -62,6 +62,8 @@ Architecture Decision Records (ADRs) explain **why** something is the way it is.
 | [0018](decisions/0018-finish-five-crops-then-add-beans.md) | Finish the five crops before adding more; common beans are next | Proposed |
 | [0019](decisions/0019-outbreak-alerts.md) | Warn farmers about nearby outbreaks with aggregate counts only | Proposed |
 | [0020](decisions/0020-agrovet-requests.md) | Farmers ask agrovets through the app; staff relay replies for now | Proposed |
+| [0021](decisions/0021-agrovet-inbox.md) | Agrovet staff sign in by phone and reply in the app | Proposed |
+| [0022](decisions/0022-agrovet-registration.md) | Shops register in the app; an admin approves before they can sign in | Proposed |
 
 To add one, copy [decisions/0000-template.md](decisions/0000-template.md) to the next number.
 

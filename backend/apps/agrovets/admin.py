@@ -1,6 +1,14 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
 
-from .models import Agrovet, AgrovetMessage, AgrovetReply, AgrovetRequest
+from .models import (
+    Agrovet,
+    AgrovetMessage,
+    AgrovetRegistration,
+    AgrovetReply,
+    AgrovetRequest,
+    RegistrationStatus,
+)
 
 
 @admin.register(Agrovet)
@@ -8,6 +16,65 @@ class AgrovetAdmin(admin.ModelAdmin):
     list_display = ["name", "town", "district", "province", "is_approved"]
     list_filter = ["is_approved", "province"]
     search_fields = ["name", "town", "district"]
+    raw_id_fields = ["staff"]
+
+
+class RegistrationForm(forms.ModelForm):
+    class Meta:
+        model = AgrovetRegistration
+        fields = ["status", "rejection_reason"]
+
+    def clean(self):
+        data = super().clean()
+        reason = (data.get("rejection_reason") or "").strip()
+        if data.get("status") == RegistrationStatus.REJECTED and not reason:
+            self.add_error("rejection_reason", "Say why, so the shop knows what to fix.")
+        return data
+
+
+@admin.register(AgrovetRegistration)
+class AgrovetRegistrationAdmin(admin.ModelAdmin):
+    """Set the status to Approved or Rejected and save. A decision is final: suspend a shop on its own page.
+
+    Check that the person really works at the shop first: staff see what farmers share with it.
+    """
+
+    form = RegistrationForm
+    list_display = ["name", "town", "district", "contact_name", "phone", "status", "created_at"]
+    list_filter = ["status", "province"]
+    search_fields = ["name", "town", "phone", "contact_name"]
+    ordering = ["-created_at"]
+    details = [
+        "name",
+        "town",
+        "district",
+        "province",
+        "contact_name",
+        "phone",
+        "shop_phone",
+        "whatsapp",
+        "created_at",
+    ]
+    review = ["reviewed_by", "reviewed_at", "agrovet"]
+    fields = [*details, "status", "rejection_reason", *review]
+
+    def get_readonly_fields(self, request, obj=None):
+        decided = obj is not None and obj.status != RegistrationStatus.PENDING
+        return self.fields if decided else [*self.details, *self.review]
+
+    def has_add_permission(self, request):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        decision = form.cleaned_data.get("status")
+        if decision == RegistrationStatus.APPROVED:
+            done = obj.approve(request.user)
+        elif decision == RegistrationStatus.REJECTED:
+            done = obj.reject(request.user, form.cleaned_data["rejection_reason"].strip())
+        else:
+            return  # still waiting: nothing to save
+        if not done:
+            self.message_user(request, "Someone else has already decided this one.", messages.WARNING)
 
 
 class AppendOnlyInline(admin.StackedInline):

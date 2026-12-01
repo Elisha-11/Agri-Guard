@@ -66,6 +66,9 @@ class FarmerSerializer(serializers.ModelSerializer):
     display_name = NullableBlankCharField(max_length=80)
     province = NullableBlankCharField(max_length=40)
     district = NullableBlankCharField(max_length=60)
+    is_agrovet_staff = serializers.SerializerMethodField(
+        help_text="The app shows the agrovet inbox (ADR 0021)."
+    )
 
     class Meta:
         model = Farmer
@@ -77,11 +80,15 @@ class FarmerSerializer(serializers.ModelSerializer):
             "province",
             "district",
             "role",
+            "is_agrovet_staff",
             "photo_consent",
             "location_consent",
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_is_agrovet_staff(self, farmer) -> bool:
+        return farmer.staffed_agrovets.filter(is_approved=True).exists()
 
 
 class FarmerUpdateSerializer(serializers.Serializer):

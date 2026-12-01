@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AgriGuard AI API
-  version: 0.6.0
+  version: 0.8.0
   summary: Backend contract between the AgriGuard PWA and the Django REST API.
   description: |
     Source of truth for every endpoint (Build Step 2). Changes require approval from all three owners and a version
@@ -742,6 +742,212 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /agrovet-inbox/:
+    get:
+      tags: [agrovets]
+      operationId: listAgrovetInbox
+      summary: Open requests to the shops this account works for (ADR 0021)
+      responses:
+        "200":
+          description: Oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InboxItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not agrovet staff (`not_agrovet_staff`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /agrovet-inbox/{client_id}/seen/:
+    parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [agrovets]
+      operationId: markAgrovetRequestSeen
+      summary: Staff opened the request (repeating is a success)
+      responses:
+        "204":
+          description: Marked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No request with this client_id at a shop this account works for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /agrovet-inbox/{client_id}/photo/:
+    parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [agrovets]
+      operationId: getAgrovetRequestPhoto
+      summary: The photo the farmer shared
+      responses:
+        "200":
+          description: The photo
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No request with this client_id at a shop this account works for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /agrovet-inbox/{client_id}/replies/:
+    parameters:
+      - name: client_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [agrovets]
+      operationId: replyToAgrovetRequest
+      summary: Reply (idempotent on client_id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InboxReplyCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetReply"
+        "200":
+          description: Already stored (same client_id)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetReply"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No request with this client_id at a shop this account works for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Request closed (`request_closed`), or client_id used elsewhere (`conflict`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /agrovet-registrations/:
+    post:
+      tags: [agrovets]
+      operationId: registerAgrovet
+      summary: Register a shop for review (idempotent on client_id)
+      description: The phone is proved with a code from /auth/otp/request/. Creates no account and no session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgrovetRegistrationCreate"
+      responses:
+        "201":
+          description: Waiting for review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetRegistration"
+        "200":
+          description: Already stored (same client_id)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgrovetRegistration"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: Wrong or expired code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Number already has a shop or one waiting (`already_registered`), or client_id used (`conflict`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /agrovet-auth/verify/:
+    post:
+      tags: [agrovets]
+      operationId: verifyAgrovetOtp
+      summary: Shop sign-in with phone + code, once approved
+      description: |
+        403 `code` is `registration_pending`, `registration_rejected` (`message` is the admin's reason),
+        `shop_suspended` or `not_registered`. Farmer sign-in with the same number is not affected.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpVerify"
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: Wrong or expired code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Not approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -863,6 +1069,9 @@ components:
           type: string
           enum: [farmer, extension_officer]
           default: farmer
+        is_agrovet_staff:
+          type: boolean
+          description: Works for an approved agrovet, so the app shows the inbox
         photo_consent:
           type: boolean
           description: May uploaded leaf photos be used for model improvement
@@ -1496,3 +1705,87 @@ components:
         created_at:
           type: string
           format: date-time
+
+    InboxItem:
+      allOf:
+        - $ref: "#/components/schemas/AgrovetRequest"
+        - type: object
+          required: [agrovet_name, farmer_phone, messages]
+          properties:
+            agrovet_name:
+              type: string
+            farmer_phone:
+              type: [string, "null"]
+              description: Null unless the farmer shared it
+            messages:
+              type: array
+              items:
+                $ref: "#/components/schemas/AgrovetMessage"
+
+    InboxReplyCreate:
+      type: object
+      description: At least one field besides client_id must say something
+      required: [client_id]
+      properties:
+        client_id:
+          type: string
+          format: uuid
+        in_stock:
+          type: [boolean, "null"]
+        price_amount:
+          type: [number, "null"]
+          minimum: 0
+          description: ZMW
+        product_name:
+          type: string
+          maxLength: 80
+        visit_farm:
+          type: boolean
+        text:
+          type: string
+          maxLength: 1000
+
+    AgrovetRegistrationCreate:
+      type: object
+      required: [client_id, phone, code, contact_name, name, town, district, province]
+      properties:
+        client_id:
+          type: string
+          format: uuid
+        phone:
+          $ref: "#/components/schemas/PhoneNumber"
+        code:
+          type: string
+          pattern: '^\d{6}$'
+        contact_name:
+          type: string
+          maxLength: 80
+        name:
+          type: string
+          maxLength: 80
+        town:
+          type: string
+          maxLength: 60
+        district:
+          type: string
+          maxLength: 60
+        province:
+          type: string
+          maxLength: 40
+        shop_phone:
+          type: string
+          description: Shown to farmers; may be empty
+        whatsapp:
+          type: string
+          description: Shown to farmers; may be empty
+
+    AgrovetRegistration:
+      type: object
+      required: [client_id, status]
+      properties:
+        client_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, approved, rejected]

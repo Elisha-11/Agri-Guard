@@ -7,7 +7,9 @@
 - Requesting a code never reveals whether an account exists, and inactive accounts get no SMS.
 - A correct code creates the Farmer on first sign-in.
 
-Views stay thin and call `request_code` / `verify_code`; these raise the exceptions below.
+- `consume_code` proves the phone without creating an account (shop registration, ADR 0022).
+
+Views stay thin and call `request_code`, `verify_code` or `consume_code`; these raise the exceptions below.
 """
 
 import hashlib
@@ -85,39 +87,58 @@ def request_code(phone: str) -> int:
     return settings.OTP_TTL_SECONDS
 
 
+def _use_code(phone: str, code: str):
+    """Mark the code used if it is right. Returns (otp, error) with error None, "invalid" or "locked".
+
+    Call inside a transaction and raise only after it, so that a wrong guess is counted.
+    """
+    now = timezone.now()
+    otp = (
+        OtpCode.objects.select_for_update()
+        .filter(phone=phone, used_at__isnull=True, expires_at__gt=now)
+        .order_by("-created_at")
+        .first()
+    )
+    if otp is None:
+        return None, "invalid"
+    if otp.attempts >= settings.OTP_MAX_ATTEMPTS:
+        return otp, "locked"
+    if not hmac.compare_digest(otp.code_hash, hash_code(phone, code)):
+        otp.attempts += 1
+        otp.save(update_fields=["attempts"])
+        return otp, "invalid"
+    otp.used_at = now
+    otp.save(update_fields=["used_at"])
+    return otp, None
+
+
+def _raise_for(otp, error):
+    if error == "locked":
+        raise OtpRateLimited(_seconds_until(otp.expires_at))
+    if error:
+        raise OtpInvalid()
+
+
 def verify_code(phone: str, code: str) -> tuple[Farmer, bool]:
     """Check `code` for `phone`. Returns (farmer, created). Raises OtpInvalid or OtpRateLimited."""
-    now = timezone.now()
-    outcome = None
     with transaction.atomic():
-        otp = (
-            OtpCode.objects.select_for_update()
-            .filter(phone=phone, used_at__isnull=True, expires_at__gt=now)
-            .order_by("-created_at")
-            .first()
-        )
-        if otp is None:
-            outcome = "invalid"
-        elif otp.attempts >= settings.OTP_MAX_ATTEMPTS:
-            outcome = "locked"
-        elif not hmac.compare_digest(otp.code_hash, hash_code(phone, code)):
-            # Saved before raising (outside this block) so the wrong guess is counted.
-            otp.attempts += 1
-            otp.save(update_fields=["attempts"])
-            outcome = "invalid"
-        else:
-            otp.used_at = now
-            otp.save(update_fields=["used_at"])
+        otp, error = _use_code(phone, code)
+        if error is None:
             farmer = Farmer.objects.filter(phone=phone).first()
             created = farmer is None
             if created:
                 farmer = Farmer.objects.create_user(phone=phone)
-            if not farmer.is_active:
-                outcome = "invalid"
-            else:
+            if farmer.is_active:
                 update_last_login(None, farmer)
                 return farmer, created
+            error = "invalid"
+    _raise_for(otp, error)
 
-    if outcome == "locked":
-        raise OtpRateLimited(_seconds_until(otp.expires_at))
-    raise OtpInvalid()
+
+def consume_code(phone: str, code: str) -> None:
+    """Prove that the sender holds `phone`, creating nothing. Raises as `verify_code` does."""
+    with transaction.atomic():
+        otp, error = _use_code(phone, code)
+        if error is None and Farmer.objects.filter(phone=phone, is_active=False).exists():
+            error = "invalid"
+    _raise_for(otp, error)

@@ -159,3 +159,32 @@ class AgrovetMessageSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class InboxItemSerializer(AgrovetRequestSerializer):
+    """A request as the agrovet sees it: what the farmer shared, and never who they are."""
+
+    agrovet_name = serializers.CharField(source="agrovet.name", read_only=True)
+    farmer_phone = BlankAsNull(source="shared_phone")
+    messages = AgrovetMessageSerializer(many=True, read_only=True)
+
+    class Meta(AgrovetRequestSerializer.Meta):
+        fields = [*AgrovetRequestSerializer.Meta.fields, "agrovet_name", "farmer_phone", "messages"]
+        read_only_fields = fields
+
+
+class InboxReplyCreateSerializer(serializers.Serializer):
+    client_id = serializers.UUIDField()
+    in_stock = serializers.BooleanField(required=False, allow_null=True, default=None)
+    price_amount = serializers.DecimalField(
+        max_digits=9, decimal_places=2, min_value=0, required=False, allow_null=True, default=None
+    )
+    product_name = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    visit_farm = serializers.BooleanField(required=False, default=False)
+    text = serializers.CharField(max_length=MESSAGE_MAX_LENGTH, required=False, allow_blank=True, default="")
+
+    def validate(self, data):
+        said = data["in_stock"] is not None or data["price_amount"] is not None
+        if not (said or data["product_name"] or data["visit_farm"] or data["text"]):
+            raise serializers.ValidationError({"text": ["Say something in the reply."]})
+        return data
