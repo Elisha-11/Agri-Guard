@@ -77,6 +77,19 @@ export function render() {
       </div>
 
       <div class="ag-settings__group">
+        ${
+          state.profile.is_agrovet_staff
+            ? `<button type="button" class="ag-row ag-row--toggle" id="ag-inbox-row">
+                <span class="ag-row__label">${esc(t("inbox.title"))}</span>
+                <img src="${icons.chevronRight20}" alt="" width="20" height="20" />
+              </button>`
+            : AUTH_DEMO
+              ? ""
+              : `<button type="button" class="ag-row ag-row--toggle" id="ag-shop-row">
+                  <span class="ag-row__label">${esc(t("shop.link.register"))}</span>
+                  <img src="${icons.chevronRight20}" alt="" width="20" height="20" />
+                </button>`
+        }
         <button type="button" class="ag-row ag-row--toggle" id="ag-profile-row">
           <span class="ag-row__label">${esc(t("profile.title"))}</span>
           <img src="${icons.chevronRight20}" alt="" width="20" height="20" />
@@ -141,6 +154,8 @@ export function mount(root) {
     if (!next) stopSpeaking();
   });
 
+  root.querySelector("#ag-shop-row")?.addEventListener("click", () => go("/shop-register"));
+  root.querySelector("#ag-inbox-row")?.addEventListener("click", () => go("/inbox"));
   root.querySelector("#ag-profile-row").addEventListener("click", () => go("/profile"));
 
   const bindSwitch = (id, apply) => {

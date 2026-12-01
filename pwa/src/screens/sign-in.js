@@ -12,10 +12,11 @@
 
 import { icons } from "../icons.js";
 import { t } from "../i18n.js";
-import { esc } from "../ui.js";
+import { esc, formatPhone } from "../ui.js";
 import { go } from "../router.js";
 import { state, signOut } from "../state.js";
 import { AUTH_DEMO, clearTokens, requestCode } from "../auth.js";
+import { pendingCode, rememberCode } from "../pending-code.js";
 
 /** Zambian mobile numbers are 9 digits after the +260 country code. */
 const LOCAL_DIGITS = 9;
@@ -28,12 +29,14 @@ export function localNumber(value) {
   return null;
 }
 
-export function render() {
+/** @param {{shop?: boolean}} [params] shop: the agrovet sign-in (ADR 0022) */
+export function render({ shop = false } = {}) {
+  const pending = pendingCode(null, { purpose: shop ? "shop" : "farmer" });
   return `
     <section class="ag-screen ag-auth ag-auth--sign-in">
       <img src="${icons.signInLogo}" alt="" class="ag-auth__logo" width="64" height="64" />
 
-      <h1 class="ag-auth__heading">${esc(t("signIn.heading"))}</h1>
+      <h1 class="ag-auth__heading">${esc(t(shop ? "shop.signInTitle" : "signIn.heading"))}</h1>
       <p class="ag-auth__sub">${esc(t("signIn.explain"))}</p>
 
       <div class="ag-phone">
@@ -57,11 +60,32 @@ export function render() {
       <button type="button" class="ag-btn ag-auth__submit" id="ag-send">
         ${esc(t("signIn.send"))}
       </button>
+      ${
+        pending
+          ? `<button type="button" class="ag-auth__resend ag-auth__link" id="ag-have-code">${esc(
+              t("signIn.haveCode", { phone: formatPhone(pending.phone) }),
+            )}</button>`
+          : ""
+      }
+      <div style="flex: 1 1 auto"></div>
+      ${
+        AUTH_DEMO
+          ? ""
+          : (shop ? ["register", "farmer"] : ["sign-in"])
+              .map((link) => {
+                const id = link === "farmer" ? "ag-farmer-sign-in" : `ag-shop-${link}`;
+                return `<button type="button" class="ag-auth__resend ag-auth__link" id="${id}">${esc(
+                  t(`shop.link.${link}`),
+                )}</button>`;
+              })
+              .join("")
+      }
     </section>
   `;
 }
 
-export function mount(root) {
+export function mount(root, { shop = false } = {}) {
+  const purpose = shop ? "shop" : "farmer";
   const input = root.querySelector("#ag-phone");
   const error = root.querySelector("#ag-error");
   const send = root.querySelector("#ag-send");
@@ -69,6 +93,22 @@ export function mount(root) {
   input.addEventListener("input", () => {
     input.value = input.value.replace(/\D/g, "").slice(0, LOCAL_DIGITS + 1);
     error.textContent = "";
+  });
+
+  const toCode = (digits) => {
+    // A different farmer: the last one's consents and profile must not carry over.
+    if (digits !== state.phone) {
+      signOut();
+      clearTokens();
+    }
+    state.phone = digits;
+    go("/code", { shop });
+  };
+
+  root.querySelector("#ag-have-code")?.addEventListener("click", () => {
+    const pending = pendingCode(null, { purpose });
+    if (pending) toCode(pending.phone);
+    else error.textContent = t("code.expired");
   });
 
   const submit = async () => {
@@ -81,6 +121,12 @@ export function mount(root) {
       return;
     }
 
+    // Sent a moment ago: another one would cancel it.
+    if (!AUTH_DEMO && pendingCode(digits, { purpose })?.cooldownLeft) {
+      toCode(digits);
+      return;
+    }
+
     if (!AUTH_DEMO) {
       send.disabled = true;
       error.textContent = "";
@@ -90,16 +136,14 @@ export function mount(root) {
         error.textContent = t(`auth.error.${result.problem}`);
         return;
       }
+      rememberCode(digits, result.expiresIn, { purpose });
     }
-
-    // A different farmer: the last one's consents and profile must not carry over.
-    if (digits !== state.phone) {
-      signOut();
-      clearTokens();
-    }
-    state.phone = digits;
-    go("/code");
+    toCode(digits);
   };
+
+  root.querySelector("#ag-shop-sign-in")?.addEventListener("click", () => go("/shop-sign-in"));
+  root.querySelector("#ag-shop-register")?.addEventListener("click", () => go("/shop-register"));
+  root.querySelector("#ag-farmer-sign-in")?.addEventListener("click", () => go("/sign-in"));
 
   send.addEventListener("click", submit);
   input.addEventListener("keydown", (event) => {

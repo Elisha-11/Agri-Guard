@@ -13,14 +13,14 @@ import { t } from "../i18n.js";
 import { icons } from "../icons.js";
 import { esc, backButton, bindBack, formatPhone } from "../ui.js";
 import { go, back } from "../router.js";
-import { state } from "../state.js";
+import { adoptProfile, state } from "../state.js";
 import { AUTH_DEMO, requestCode, verifyCode } from "../auth.js";
+import { forgetCode, pendingCode, rememberCode, RESEND_COOLDOWN_SECONDS } from "../pending-code.js";
 import { sync } from "../sync.js";
 import { agrovetRequests } from "../agrovet-requests.js";
 
 const CODE_LENGTH = 6;
 const EXPIRY_SECONDS = 600;
-const RESEND_COOLDOWN_SECONDS = 60;
 
 function generateCode() {
   const buffer = new Uint32Array(1);
@@ -78,13 +78,16 @@ export function render() {
   `;
 }
 
-export function mount(root) {
+export function mount(root, params = {}) {
   if (!state.phone) {
     go("/sign-in");
     return null;
   }
 
-  bindBack(root, () => back("/sign-in"));
+  // Params do not survive a restart; what the code was asked for does.
+  const shop = Boolean(params.shop || pendingCode(state.phone, { purpose: "shop" }));
+  const purpose = shop ? "shop" : "farmer";
+  bindBack(root, () => back(shop ? "/shop-sign-in" : "/sign-in"));
 
   const digits = [...root.querySelectorAll(".ag-code__digit")];
   const expiry = root.querySelector("#ag-expiry");
@@ -97,16 +100,25 @@ export function mount(root) {
   let code = AUTH_DEMO ? generateCode() : null;
   let busy = false;
   let live = true;
-  let secondsLeft = EXPIRY_SECONDS;
-  let cooldownLeft = RESEND_COOLDOWN_SECONDS;
+  // From the clock, not a countdown: timers stop while the SMS app is open.
+  let endsAt = 0;
+  let resendAt = 0;
+  let secondsLeft = 0;
+  const restartClock = () => {
+    const pending = AUTH_DEMO ? null : pendingCode(state.phone, { purpose });
+    const left = AUTH_DEMO ? EXPIRY_SECONDS : pending?.secondsLeft ?? 0;
+    const wait = AUTH_DEMO ? RESEND_COOLDOWN_SECONDS : pending?.cooldownLeft ?? 0;
+    endsAt = Date.now() + left * 1000;
+    resendAt = Date.now() + wait * 1000;
+  };
 
   const showCode = () => {
     devnote.textContent = AUTH_DEMO ? t("code.demoNote", { code }) : "";
   };
 
   const tick = () => {
-    secondsLeft = Math.max(0, secondsLeft - 1);
-    cooldownLeft = Math.max(0, cooldownLeft - 1);
+    secondsLeft = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    const cooldownLeft = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
 
     expiry.textContent =
       secondsLeft > 0 ? t("code.expires", { time: formatClock(secondsLeft) }) : t("code.expired");
@@ -121,6 +133,7 @@ export function mount(root) {
   };
 
   const timer = setInterval(tick, 1000);
+  restartClock();
   tick();
   showCode();
 
@@ -174,21 +187,27 @@ export function mount(root) {
     } else {
       busy = true;
       signIn.disabled = true;
-      const result = await verifyCode(state.phone, entered);
+      const result = await verifyCode(state.phone, entered, { shop });
       busy = false;
       signIn.disabled = false;
       if (!result.ok) {
-        error.textContent = t(`auth.error.${result.problem}`);
+        error.textContent = t(`auth.error.${result.problem}`, { reason: result.message });
+        // The code was right and is used up; only the shop's status is the problem.
+        if (result.problem.startsWith("shop")) forgetCode();
         return;
       }
       isNew = result.isNew;
+      forgetCode();
     }
 
     state.signedIn = true;
+    state.shopMode = shop;
+    if (shop) adoptProfile({ is_agrovet_staff: true }, state.phone);
     sync.restore({ isNew });
     agrovetRequests.sync();
     if (!live) return;
-    if (isNew) go("/profile", { welcome: true });
+    if (shop) go("/inbox");
+    else if (isNew) go("/profile", { welcome: true });
     else go("/capture");
   }
 
@@ -204,9 +223,9 @@ export function mount(root) {
         error.textContent = t(`auth.error.${result.problem}`);
         return;
       }
+      rememberCode(state.phone, result.expiresIn, { purpose });
     }
-    secondsLeft = EXPIRY_SECONDS;
-    cooldownLeft = RESEND_COOLDOWN_SECONDS;
+    restartClock();
     digits.forEach((box) => {
       box.value = "";
     });

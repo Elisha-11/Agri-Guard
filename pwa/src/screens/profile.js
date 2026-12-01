@@ -73,7 +73,7 @@ export function render(params = {}) {
       <button type="button" class="ag-btn" id="ag-save">${esc(t("profile.save"))}</button>
       ${
         params.welcome
-          ? `<button type="button" class="ag-auth__resend" id="ag-skip">${esc(
+          ? `<button type="button" class="ag-auth__resend ag-auth__link" id="ag-skip">${esc(
               t("profile.skip"),
             )}</button>`
           : ""

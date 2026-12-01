@@ -17,6 +17,8 @@ const defaults = {
   voiceNarration: true,
   phone: "",
   signedIn: false,
+  // Signed in on the shop screen: the app opens on the agrovet inbox.
+  shopMode: false,
   // Nearby outbreak alerts use the phone's location only after the farmer
   // turns them on (docs/offline-sync.md "Location and privacy", ADR 0019).
   locationConsent: false,
@@ -51,6 +53,7 @@ function save() {
         voiceNarration: persisted.voiceNarration,
         phone: persisted.phone,
         signedIn: persisted.signedIn,
+        shopMode: persisted.shopMode,
         locationConsent: persisted.locationConsent,
         shareLocation: persisted.shareLocation,
         photoConsent: persisted.photoConsent,
@@ -102,6 +105,14 @@ export const state = {
     save();
   },
 
+  get shopMode() {
+    return persisted.shopMode;
+  },
+  set shopMode(value) {
+    persisted.shopMode = Boolean(value);
+    save();
+  },
+
   get locationConsent() {
     return persisted.locationConsent;
   },
@@ -123,7 +134,7 @@ export const state = {
     persisted.photosOnMobileData = Boolean(value);
     save();
   },
-  /** display_name, province and district. */
+  /** display_name, province, district and is_agrovet_staff. */
   get profile() {
     return persisted.profile;
   },
@@ -195,6 +206,11 @@ export function mergeHistory(entries, owner) {
   save();
 }
 
+/** client_ids of every check on this phone, whoever it belongs to (src/photos.js). */
+export function historyClientIds() {
+  return new Set(persisted.history.map((entry) => entry.clientId).filter(Boolean));
+}
+
 export function updateHistoryEntry(clientId, changes) {
   const entry = persisted.history.find((item) => item.clientId === clientId);
   if (!entry) return;
@@ -209,7 +225,7 @@ export function findHistoryByClientId(clientId) {
 /** Take profile fields (contract `Farmer`, or part of it) for the farmer `owner`. */
 export function adoptProfile(changes, owner) {
   if (owner !== persisted.phone) return; // signed out meanwhile
-  for (const key of ["display_name", "province", "district"]) {
+  for (const key of ["display_name", "province", "district", "is_agrovet_staff"]) {
     if (key in changes) persisted.profile = { ...persisted.profile, [key]: changes[key] };
   }
   if (changes.preferred_language) persisted.language = changes.preferred_language;
@@ -230,6 +246,7 @@ export function clearHistory() {
 
 export function signOut() {
   persisted.signedIn = false;
+  persisted.shopMode = false;
   persisted.phone = "";
   // A shared phone: the next person must opt in to location themselves.
   persisted.locationConsent = false;

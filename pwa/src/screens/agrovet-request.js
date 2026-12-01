@@ -17,6 +17,7 @@ import { back, replace } from "../router.js";
 import { session } from "../state.js";
 import { makeThumbnail, makeUploadPhoto } from "../image-quality.js";
 import { findAgrovet, knownDistrict } from "../agrovets.js";
+import { loadPhoto } from "../photos.js";
 import { agrovetRequests, cropOf, requestContext } from "../agrovet-requests.js";
 import { mockBanner, avBack, diagnosisLabel, isOnline } from "./agrovet-ui.js";
 
@@ -152,7 +153,9 @@ export function mount(root, params = {}) {
         photo =
           context?.useSessionPhoto && session.imageBlob
             ? await makeUploadPhoto(session.imageBlob)
-            : thumb && (await (await fetch(thumb)).blob());
+            : // Checks from before photos were kept only have the thumbnail.
+              (await loadPhoto(context?.diagnosisClientId)) ??
+              (thumb && (await (await fetch(thumb)).blob()));
       } catch {
         // a photo the browser cannot decode is simply not attached
       }

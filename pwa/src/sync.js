@@ -14,6 +14,7 @@
 
 import { AUTH_DEMO, authFetch, hasTokens } from "./auth.js";
 import { createOutbox } from "./outbox.js";
+import { createRetry, onReturn } from "./retry.js";
 import { currentPosition, refreshAlerts, roundCoord } from "./alerts.js";
 import { isNative, putJpegNative } from "./native.js";
 import { state, adoptProfile, mergeHistory } from "./state.js";
@@ -23,7 +24,6 @@ import pkg from "../package.json";
 /** Fired on window when the queue changes, so a "pending" count can redraw. */
 export const SYNC_UPDATED = "agriguard:sync-updated";
 export const BATCH_SIZE = 25; // contract: items maxItems
-export const BACKOFF_MS = [30_000, 120_000, 600_000, 3_600_000];
 const PHOTO_MAX_BYTES = 1024 * 1024; // contract
 const ORDER = ["profile", "diagnosis", "feedback", "photo"];
 
@@ -147,14 +147,12 @@ export function createSync(deps = {}) {
     },
   });
 
-  let timer = null;
-  let failures = 0;
+  const retry = createRetry(() => flush());
 
   const changed = () => globalThis.window?.dispatchEvent?.(new Event(SYNC_UPDATED));
 
   async function flush() {
     if (AUTH_DEMO || !state.signedIn) return "off";
-    clearTimeout(timer);
     let result;
     try {
       result = await outbox.flush();
@@ -162,15 +160,8 @@ export function createSync(deps = {}) {
       console.error("Sync queue unavailable:", error);
       return "retry";
     }
-    if (result === "retry") {
-      const wait = BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)];
-      failures += 1;
-      timer = setTimeout(flush, wait);
-      timer.unref?.();
-    } else {
-      failures = 0;
-      if (result === "empty") refreshAlerts().catch(() => {});
-    }
+    retry.settle(result);
+    if (result === "empty") refreshAlerts().catch(() => {});
     changed();
     return result;
   }
@@ -277,9 +268,10 @@ export function createSync(deps = {}) {
 
 export const sync = createSync();
 
-/** Flush now and whenever signal comes back. */
+/** Catch up and flush now, then whenever signal or the farmer comes back. */
 export function startSync() {
   if (AUTH_DEMO) return;
-  sync.flush();
-  window.addEventListener("online", () => sync.flush());
+  if (state.signedIn && hasTokens()) sync.restore();
+  else sync.flush();
+  onReturn(() => sync.flush());
 }

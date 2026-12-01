@@ -26,6 +26,7 @@
 
 import { agrovetFetch, MESSAGE_MAX_LENGTH } from "./agrovet-api.js";
 import { createOutbox } from "./outbox.js";
+import { createRetry, onReturn } from "./retry.js";
 import { AGROVETS_UPDATED, refreshDirectory } from "./agrovets.js";
 import { currentLanguage } from "./i18n.js";
 import { state } from "./state.js";
@@ -222,15 +223,18 @@ export function createAgrovetRequests(deps = {}) {
   });
 
   let authNeeded = false;
+  const retry = createRetry(() => flush());
 
   async function flush() {
     const result = await outbox.flush();
     authNeeded = result === "auth";
+    retry.settle(result);
     return result;
   }
 
   return {
     outbox,
+    flush,
 
     list() {
       return [...read().requests].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -481,7 +485,10 @@ export function createAgrovetRequests(deps = {}) {
 
 export const agrovetRequests = createAgrovetRequests();
 
-/** Directory and requests: now, and whenever the phone gets signal back. */
+/**
+ * Directory and requests: now, and whenever the phone gets signal back. Coming
+ * back to the app only sends what is waiting, which costs no data otherwise.
+ */
 export function startAgrovetSync() {
   const run = () => {
     refreshDirectory();
@@ -489,4 +496,5 @@ export function startAgrovetSync() {
   };
   run();
   window.addEventListener("online", run);
+  onReturn(() => agrovetRequests.flush());
 }

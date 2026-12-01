@@ -62,10 +62,19 @@ async function post(path, body, fetchImpl) {
   }
 }
 
+/** Why a shop may not sign in (ADR 0022). */
+const SHOP_REFUSALS = {
+  registration_pending: "shopPending",
+  registration_rejected: "shopRejected",
+  shop_suspended: "shopSuspended",
+  not_registered: "shopUnknown",
+};
+
 /** Why a sign-in call failed, as the suffix of an `auth.error.*` translation key. */
 function problem({ status, data }) {
   if (status === 0) return "offline";
   if (data?.code === "invalid_phone") return "phone";
+  if (status === 403 && SHOP_REFUSALS[data?.code]) return SHOP_REFUSALS[data.code];
   if (status === 401) return "code";
   if (status === 429) return "limited";
   if (data?.code === "sms_unavailable") return "sms";
@@ -81,9 +90,13 @@ export async function requestCode(local, { fetchImpl = fetch } = {}) {
 }
 
 /** @returns {Promise<{ok: true, isNew: boolean} | {ok: false, problem: string}>} */
-export async function verifyCode(local, code, { fetchImpl = fetch } = {}) {
-  const result = await post("/api/v1/auth/otp/verify/", { phone: e164(local), code }, fetchImpl);
-  if (!result.ok || !result.data?.refresh) return { ok: false, problem: problem(result) };
+export async function verifyCode(local, code, { fetchImpl = fetch, shop = false } = {}) {
+  const path = shop ? "/api/v1/agrovet-auth/verify/" : "/api/v1/auth/otp/verify/";
+  const result = await post(path, { phone: e164(local), code }, fetchImpl);
+  if (!result.ok || !result.data?.refresh) {
+    const refused = { ok: false, problem: problem(result) };
+    return result.status === 403 ? { ...refused, message: result.data?.message ?? "" } : refused;
+  }
   store({ phone: local, access: result.data.access, refresh: result.data.refresh });
   return { ok: true, isNew: Boolean(result.data.is_new_user) };
 }

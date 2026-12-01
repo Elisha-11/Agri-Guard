@@ -16,7 +16,8 @@ import { icons } from "../icons.js";
 import { t } from "../i18n.js";
 import { esc } from "../ui.js";
 import { replace } from "../router.js";
-import { session, state, addHistoryEntry } from "../state.js";
+import { session, state, addHistoryEntry, historyClientIds } from "../state.js";
+import { keepPhoto } from "../photos.js";
 import { diagnose } from "../inference/diagnose.js";
 import { checkImageQuality, makeThumbnail, makeUploadPhoto } from "../image-quality.js";
 import { displayName } from "../disease.js";
@@ -108,8 +109,10 @@ export function mount() {
   // Not awaited: finding the location and resizing must not hold up the result.
   async function queueCheck(clientId, prediction, blob) {
     const capturedAt = Date.now();
-    const photo = state.photoConsent ? await makeUploadPhoto(blob).catch(() => null) : null;
-    sync.addDiagnosis({ clientId, prediction, capturedAt, photo });
+    const agreed = state.photoConsent;
+    const photo = await makeUploadPhoto(blob).catch(() => null);
+    if (photo) keepPhoto(clientId, photo, historyClientIds());
+    sync.addDiagnosis({ clientId, prediction, capturedAt, photo: agreed ? photo : null });
   }
 
   function settle(startedAt) {

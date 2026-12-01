@@ -2496,3 +2496,35 @@ body {
 #ag-signin-again {
   margin-top: 16px;
 }
+
+/* Agrovet inbox (not in the Figma file) */
+.ag-inbox__call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.ag-inbox__photo {
+  width: 100%;
+  margin-top: 12px;
+  border-radius: 12px;
+}
+.ag-inbox__visit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin-top: 8px;
+}
+.ag-inbox__visit input {
+  width: 24px;
+  height: 24px;
+}
+
+/* Links to the agrovet sign-in (not in the Figma file) */
+.ag-auth__link {
+  width: 100%;
+  max-width: none;
+  min-height: 48px;
+  text-align: center;
+}
