@@ -26,6 +26,9 @@ On release, Unreleased is renamed to the version and date, and `main` is tagged.
 - `docs/ml/public-datasets.md`: open image datasets for each of the 19 classes with licence status, the checks a
   public dataset must pass before training, why the Zenodo copy of the Zambia Maize Leaf Dataset is rejected, and
   the accepted Tanzania maize set (14,933 photos for healthy, lethal necrosis and streak virus).
+- `ml/scripts/predict.py`: try a trained model on any photos. Prints the top 3 classes and the status the app would
+  show for each; `--expect` counts correct answers and confident mistakes, `--csv` saves the results. See
+  `docs/ml/training.md`.
 - Staging server: `render.yaml` deploys the API to Render's free plan (Frankfurt) on every merge to `main`, with a
   Neon PostgreSQL database and the Africa's Talking SMS sandbox. Migrations and `load_taxonomy` run at start. See
   `docs/backend/staging.md` and ADR 0017.
