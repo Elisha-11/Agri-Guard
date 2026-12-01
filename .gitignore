@@ -26,6 +26,7 @@ pwa/dev-dist/
 ml/data/raw/
 ml/data/processed/
 ml/data/interim/
+ml/.venv/
 ml/models/
 # training runs and TF.js exports (ADR 0014): SavedModels, shards and model.json stay out of git
 ml/runs/
